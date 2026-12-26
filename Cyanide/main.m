@@ -9,6 +9,7 @@
 #import "AppDelegate.h"
 #import "Localization/CyanideLanguage.h"
 #import "SettingsViewController.h"
+#import "kexploit/terminus_backend.h"
 
 #pragma mark - Unsupported device / iOS version
 
@@ -98,6 +99,15 @@ configurationForConnectingSceneSession:(UISceneSession *)session
 @end
 
 int main(int argc, char * argv[]) {
+    // Persistent Terminus helper process: the same binary, no UIKit, owns the
+    // ANE/KRW and serves the narrow backend interface to the app process.
+    if (terminus_backend_helper_process_requested(argc, argv)) {
+        int helperStatus = 0;
+        @autoreleasepool {
+            helperStatus = terminus_backend_helper_process_main(argc, argv);
+        }
+        return helperStatus;
+    }
     @autoreleasepool {
         CyanideLanguageInstall();
     }

@@ -3768,6 +3768,17 @@ static void settings_terminal_kexploit_cleanup_sync_internal(const char *reason)
         }
     }
 
+    // iOS 27 Terminus: hand the ANE/KRW carrier to a persistent helper before
+    // this process releases the local chain, but only on an app-termination
+    // path. A Clean Up leaves the app running; installing then would bind a
+    // helper that waits for this PID while this app waits for the helper.
+    const bool terminating = reason &&
+        (strstr(reason, "WillTerminate") != NULL ||
+         strcmp(reason, "SIGTERM") == 0);
+    if (terminating && !terminus_backend_is_helper_client()) {
+        (void)terminus_backend_install_helper();
+    }
+
     // The Process Viewer's warm fastkill session holds a hijacked launchd
     // thread TRAPPED at our exception port between kills. If the app dies with
     // the session warm, the port dies with it, the pending exception escalates
@@ -13581,6 +13592,132 @@ static uint64_t pm_root_call(RemoteCallSession *s, int timeoutMS, const char *fn
         printf("[FILES] root: launchd call %s did not complete (transport)\n", fn);
     }
     return r;
+}
+
+// ---- Terminus persistence helper installer -------------------------------
+//
+// Uses the already-warm launchd root session (Force Quit / File Browser) to
+// write a LaunchDaemon plist and load it. The helper is this app's own binary
+// in --terminus-helper mode, so it carries the app's signing/entitlements and
+// can open the private ANE transport. It is passed this process's PID and
+// waits for the app to exit before bringing up its own Terminus chain, so the
+// old and new bulk sessions never overlap in one boot.
+bool terminus_backend_install_helper(void)
+{
+    if (terminus_backend_is_helper_process() ||
+        terminus_backend_is_helper_client()) {
+        return true;
+    }
+    if (!terminus_backend_target_supported()) return false;
+    if (!kexploit_krw_ready()) return false;
+
+    NSString *executable = NSBundle.mainBundle.executablePath;
+    NSString *home = NSHomeDirectory();
+    NSString *socketPath = [NSString stringWithUTF8String:
+        terminus_backend_helper_socket_path()];
+    if (!executable.length || !home.length || !socketPath.length) return false;
+
+    NSString *label = @"com.zeroxjf.ios-cyanide1.terminus-helper";
+    NSString *plistPath = [NSString stringWithFormat:
+        @"/Library/LaunchDaemons/%@.plist", label];
+    NSString *logPath = [home stringByAppendingPathComponent:
+        @"Library/Caches/terminus-helper.log"];
+    NSString *plist = [NSString stringWithFormat:
+        @"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+         "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
+         "\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n"
+         "<plist version=\"1.0\"><dict>\n"
+         "<key>Label</key><string>%@</string>\n"
+         "<key>ProgramArguments</key><array>\n"
+         "<string>%@</string><string>--terminus-helper</string>"
+         "<string>%@</string><string>%d</string>\n"
+         "</array>\n"
+         "<key>RunAtLoad</key><true/>\n"
+         "<key>KeepAlive</key><true/>\n"
+         "<key>WorkingDirectory</key><string>%@</string>\n"
+         "<key>EnvironmentVariables</key><dict><key>HOME</key>"
+         "<string>%@</string></dict>\n"
+         "<key>StandardOutPath</key><string>%@</string>\n"
+         "<key>StandardErrorPath</key><string>%@</string>\n"
+         "</dict></plist>\n",
+         label, executable, socketPath, (int)getpid(), home, home,
+         logPath, logPath];
+    const char *plistCString = plist.UTF8String;
+    const char *plistPathCString = plistPath.UTF8String;
+    if (!plistCString || !plistPathCString) return false;
+    size_t plistLength = strlen(plistCString);
+    size_t pathLength = strlen(plistPathCString);
+
+    __block BOOL installed = NO;
+    NSString *error = nil;
+    (void)pm_with_launchd_session("install Terminus helper", &error,
+        ^(RemoteCallSession *session) {
+            BOOL ok = NO;
+            uint64_t content = pm_root_call(session, 2000, "malloc",
+                                            plistLength + 1, 0, 0, &ok);
+            if (!ok || !content) return;
+            if (![session remoteWriteString:content value:plistCString]) {
+                pm_root_call(session, 1000, "free", content, 0, 0, &ok);
+                return;
+            }
+            uint64_t path = pm_root_call(session, 2000, "malloc",
+                                         pathLength + 1, 0, 0, &ok);
+            if (!ok || !path) {
+                pm_root_call(session, 1000, "free", content, 0, 0, &ok);
+                return;
+            }
+            if (![session remoteWriteString:path value:plistPathCString]) {
+                pm_root_call(session, 1000, "free", path, 0, 0, &ok);
+                pm_root_call(session, 1000, "free", content, 0, 0, &ok);
+                return;
+            }
+            int fd = (int)pm_root_call(session, 2000, "open", path,
+                                       O_WRONLY | O_CREAT | O_TRUNC, 0644, &ok);
+            if (ok && fd >= 0) {
+                uint64_t wrote = pm_root_call(session, 3000, "write", fd,
+                                              content, plistLength, &ok);
+                pm_root_call(session, 1000, "close", fd, 0, 0, &ok);
+                if (ok && wrote == plistLength) {
+                    NSString *command = [NSString stringWithFormat:
+                        @"launchctl bootstrap system %@ 2>/dev/null || "
+                         "launchctl load -w %@", plistPath, plistPath];
+                    const char *commandCString = command.UTF8String;
+                    if (commandCString) {
+                        uint64_t commandBuffer = pm_root_call(session, 2000,
+                                                              "malloc",
+                                                              strlen(commandCString) + 1,
+                                                              0, 0, &ok);
+                        if (ok && commandBuffer) {
+                            if ([session remoteWriteString:commandBuffer
+                                                     value:commandCString]) {
+                                pm_root_call(session, 3000, "system",
+                                             commandBuffer, 0, 0, &ok);
+                                if (ok) installed = YES;
+                            }
+                            pm_root_call(session, 1000, "free", commandBuffer,
+                                         0, 0, &ok);
+                        }
+                    }
+                }
+            }
+            pm_root_call(session, 1000, "free", path, 0, 0, &ok);
+            pm_root_call(session, 1000, "free", content, 0, 0, &ok);
+        });
+    if (installed) {
+        // The helper binds its socket before starting the ANE chain. Wait for
+        // that socket so the next app launch attaches instead of racing into
+        // a second local Terminus chain.
+        const char *socketCString = socketPath.fileSystemRepresentation;
+        for (int i = 0; i < 100; i++) {
+            if (socketCString && access(socketCString, F_OK) == 0) break;
+            usleep(100000);
+        }
+    }
+    printf("[TERMINUS] helper install %s (plist=%s)%s%s\n",
+           installed ? "requested" : "failed", plistPath.UTF8String,
+           error.length ? " error=" : "",
+           error.length ? error.UTF8String : "");
+    return installed;
 }
 
 static NSString *const kPMRootTransportError = @"A call into launchd did not complete. Try again.";
