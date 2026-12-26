@@ -1182,12 +1182,20 @@ static BOOL settings_cleanup_entry_has_runtime_state(NSUserDefaults *d,
     return NO;
 }
 
+// Set only for an app-termination path where the persistent Terminus helper is
+// keeping the SpringBoard target session alive. One-shot/durable tweaks
+// (cleanupOnTermination == NO) stay applied across the app close; live-loop
+// tweaks still stop because their app-side loops are going away.
+static volatile int g_settings_preserve_persistent_tweaks = 0;
+
 static BOOL settings_cleanup_entry_should_stop(NSUserDefaults *d,
                                                const SettingsSpringBoardTweakCleanupEntry *entry,
                                                BOOL springboardWillDie)
 {
     if (!entry || !entry->stop) return NO;
     if (!settings_cleanup_entry_has_runtime_state(d, entry)) return NO;
+    if (g_settings_preserve_persistent_tweaks && !entry->cleanupOnTermination)
+        return NO;
 
     BOOL running = entry->isRunning && entry->isRunning();
 
@@ -3532,7 +3540,11 @@ static void settings_destroy_springboard_remote_call_locked_internal_ex(const ch
     if (TerminusDuoRemoteCallSupported()) {
         printf("[SETTINGS] stopping Duo SpringBoard session%s%s\n",
                reason ? ": " : "", reason ?: "");
-        TerminusDuoGeneralSessionStop();
+        if (reason && strstr(reason, "respring")) {
+            TerminusDuoGeneralSessionStopForSpringBoardRestart();
+        } else {
+            TerminusDuoGeneralSessionStop();
+        }
         g_springboard_rc_ready = 0;
         g_springboard_sandbox_escaped = 0;
         if (notifyState)
@@ -3746,6 +3758,10 @@ static void settings_terminal_kexploit_cleanup_sync_internal(const char *reason)
     settings_end_statbar_background_task_async("terminal KRW cleanup");
     settings_wait_live_loops_stopped_for_switch("terminal KRW cleanup");
 
+    const bool terminating = reason &&
+        (strstr(reason, "WillTerminate") != NULL ||
+         strcmp(reason, "SIGTERM") == 0);
+
     @synchronized (settings_rc_lock()) {
         if (g_springboard_rc_ready) {
             // An action that left the channel open (Automation Banners probe,
@@ -3761,8 +3777,23 @@ static void settings_terminal_kexploit_cleanup_sync_internal(const char *reason)
                 printf("[SETTINGS] terminal cleanup: KRW idle-detached with the SpringBoard channel open — "
                        "forced reattach %s\n", reattached ? "OK" : "FAILED");
             }
+            // If the helper keeps the target session alive, preserve the
+            // one-shot static tweaks across an ordinary app close instead of
+            // stopping them here. Live-loop entries still stop below, and a
+            // manual Clean Up (terminating == false) still stops everything.
+            // On Terminus, preserve one-shot static tweaks even on the first
+            // close (before the helper owns the target session). The patches
+            // live in SpringBoard; the app-side local target session stopping
+            // is not a reason to revert them. A manual Clean Up still reverts
+            // everything because terminating == false there.
+            const bool preservingTweaks = terminating &&
+                ((terminus_backend_is_helper_client() &&
+                  TerminusDuoGeneralSessionActive()) ||
+                 terminus_backend_target_supported());
+            if (preservingTweaks) g_settings_preserve_persistent_tweaks = 1;
             settings_stop_springboard_tweaks_locked("terminal cleanup", NO);
             settings_destroy_springboard_remote_call_locked(reason ?: "terminal KRW cleanup");
+            if (preservingTweaks) g_settings_preserve_persistent_tweaks = 0;
         } else {
             settings_forget_springboard_tweak_state_locked();
         }
@@ -3772,9 +3803,6 @@ static void settings_terminal_kexploit_cleanup_sync_internal(const char *reason)
     // this process releases the local chain, but only on an app-termination
     // path. A Clean Up leaves the app running; installing then would bind a
     // helper that waits for this PID while this app waits for the helper.
-    const bool terminating = reason &&
-        (strstr(reason, "WillTerminate") != NULL ||
-         strcmp(reason, "SIGTERM") == 0);
     if (terminating && !terminus_backend_is_helper_client()) {
         (void)terminus_backend_install_helper();
     }
@@ -4023,6 +4051,21 @@ BOOL settings_krw_reattach_suppressed(void)
     return (g_app_in_background != 0 || g_screen_awake == 0);
 }
 
+// iOS 27 Terminus: on background/screen sleep, install the persistent helper
+// while the local KRW is still available. The helper waits for this process to
+// exit, so the current app must keep using its own local chain. That is
+// enforced by the helper's wait-file advertisement: while it names this PID,
+// terminus_backend_helper_available()/connect refuse the waiting helper.
+static void settings_install_terminus_helper_for_background(void)
+{
+    if (!terminus_backend_target_supported()) return;
+    if (terminus_backend_is_helper_process() ||
+        terminus_backend_is_helper_client()) return;
+    if (terminus_backend_helper_waiting_for_self()) return;
+    if (!g_kexploit_done || !kexploit_krw_ready()) return;
+    (void)terminus_backend_install_helper();
+}
+
 // Detach the KRW sockets to launchd on backgrounding so the primitive survives
 // device sleep (a session still held live by a suspended Cyanide dies across
 // sleep; one resting only in launchd's fileports does not). Live loops must be
@@ -4096,6 +4139,8 @@ void settings_detach_krw_for_background(void)
                "hijacked launchd thread can be restored\n", parked);
     }
     excport_teardown_bypass_end("background-detach");
+
+    settings_install_terminus_helper_for_background();
 }
 
 // Deliberately does NOT pull the fds back on wake any more.
@@ -13602,12 +13647,13 @@ static uint64_t pm_root_call(RemoteCallSession *s, int timeoutMS, const char *fn
 // can open the private ANE transport. It is passed this process's PID and
 // waits for the app to exit before bringing up its own Terminus chain, so the
 // old and new bulk sessions never overlap in one boot.
-bool terminus_backend_install_helper(void)
+bool terminus_backend_install_helper_with_handoff(bool handoff)
 {
     if (terminus_backend_is_helper_process() ||
         terminus_backend_is_helper_client()) {
         return true;
     }
+    if (terminus_backend_helper_waiting_for_self()) return true;
     if (!terminus_backend_target_supported()) return false;
     if (!kexploit_krw_ready()) return false;
 
@@ -13622,6 +13668,7 @@ bool terminus_backend_install_helper(void)
         @"/Library/LaunchDaemons/%@.plist", label];
     NSString *logPath = [home stringByAppendingPathComponent:
         @"Library/Caches/terminus-helper.log"];
+    NSString *handoffArg = handoff ? @"<string>--handoff</string>" : @"";
     NSString *plist = [NSString stringWithFormat:
         @"<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
          "<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" "
@@ -13630,7 +13677,7 @@ bool terminus_backend_install_helper(void)
          "<key>Label</key><string>%@</string>\n"
          "<key>ProgramArguments</key><array>\n"
          "<string>%@</string><string>--terminus-helper</string>"
-         "<string>%@</string><string>%d</string>\n"
+         "<string>%@</string><string>%d</string>%@\n"
          "</array>\n"
          "<key>RunAtLoad</key><true/>\n"
          "<key>KeepAlive</key><true/>\n"
@@ -13640,8 +13687,8 @@ bool terminus_backend_install_helper(void)
          "<key>StandardOutPath</key><string>%@</string>\n"
          "<key>StandardErrorPath</key><string>%@</string>\n"
          "</dict></plist>\n",
-         label, executable, socketPath, (int)getpid(), home, home,
-         logPath, logPath];
+         label, executable, socketPath, (int)getpid(), handoffArg,
+         home, home, logPath, logPath];
     const char *plistCString = plist.UTF8String;
     const char *plistPathCString = plistPath.UTF8String;
     if (!plistCString || !plistPathCString) return false;
@@ -13718,6 +13765,11 @@ bool terminus_backend_install_helper(void)
            error.length ? " error=" : "",
            error.length ? error.UTF8String : "");
     return installed;
+}
+
+bool terminus_backend_install_helper(void)
+{
+    return terminus_backend_install_helper_with_handoff(false);
 }
 
 static NSString *const kPMRootTransportError = @"A call into launchd did not complete. Try again.";
