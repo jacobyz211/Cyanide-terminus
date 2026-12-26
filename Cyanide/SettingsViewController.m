@@ -10856,6 +10856,9 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                                  (unsigned long long)(r_perf_round_trips() - layoutTrips));
                         settings_mark_tweak_applied(kSettingsLayoutExtrasEnabled, ok);
                         printf("[SETTINGS] Layout extras result=%d\n", ok);
+                        // iOS 26+ rebuilds the icon views, which drops themed images.
+                        if (settings_current_ios_major() >= 26)
+                            settings_schedule_themer_repair_burst("home layout rebuilt");
                         log_user("%s Home Layout Extras %s.\n",
                                  ok ? "[OK]" : "[WARN]",
                                  ok ? "applied to final layout" : "did not apply cleanly");
@@ -16167,14 +16170,8 @@ UIViewController *settings_make_daemons_viewer(void)
     }
     if (s == SectionLayoutExtras) {
         NSInteger major = [[NSProcessInfo processInfo] operatingSystemVersion].majorVersion;
-        if (major >= 27) {
-            return @"Adds extra padding and per-icon scaling on top of the stock home/dock layout. Icons keep their proportions; padding moves them closer together, so with a lot of padding also lower the icon scale. Hit Run to apply; values aren't persisted across respring.";
-        }
         if (major >= 26) {
-            return [NSString stringWithFormat:
-                @"Adds extra padding and per-icon scaling on top of the stock home/dock layout.\n\n"
-                @"Running on iOS %ld: the upstream config-mutation path doesn't exist (AMUIInfographIconListLayout has no mutable configuration), so the iOS 26 path instead walks the live SBIconListView/SBIconView hierarchy and adjusts frames + iconImageInfo directly. One-shot at Run; iOS 26 may re-fit on a subsequent layout pass (rotation, page swipe).",
-                (long)major];
+            return @"Adds extra padding and icon scaling on top of the stock home/dock layout. New apps and pages use it too. Icons keep their proportions; padding moves them closer together, so with a lot of padding also lower the icon scale. Widgets keep their size. Hit Run to apply; values aren't persisted across respring.";
         }
         return @"Adds extra padding and per-icon scaling on top of the stock home/dock layout. Defaults are zero padding and 100% scale (no change). Toggle Enable on and hit Run to apply; values aren't persisted across respring.";
     }
