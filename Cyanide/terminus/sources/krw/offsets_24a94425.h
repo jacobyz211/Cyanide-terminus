@@ -315,8 +315,11 @@ static inline KRWDuoRemoteCallTarget KRWDuoRemoteCallCurrentTarget(void)
                     KRWDuoSystemValueEquals("hw.machine", "iPhone18,2")) &&
                    KRWDuoSystemValueEquals("kern.osversion", "24A446")) {
             target = KRWDuoRemoteCallTarget24A446H18;
-        } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone16,2") &&
+        } else if ((KRWDuoSystemValueEquals("hw.machine", "iPhone16,1") ||
+                    KRWDuoSystemValueEquals("hw.machine", "iPhone16,2")) &&
                    KRWDuoSystemValueEquals("kern.osversion", "24A446")) {
+            // iPhone 15 Pro / 15 Pro Max share a byte-identical 24A446
+            // kernelcache and the same H18/A17 Pro thread + proc layout.
             target = KRWDuoRemoteCallTarget24A446H18Phone16;
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone12,3") &&
                    KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
