@@ -1033,7 +1033,10 @@ static bool ds_set_view_frame_to_bounds(uint64_t view, uint64_t parent)
                     &bounds, sizeof(bounds),
                     NULL, 0, NULL, 0, NULL, 0);
     // -setFrame: returns void: only the dispatch status says it ran.
-    return r_last_main_ok();
+    if (!r_last_main_ok()) return false;
+    if (bounds.width < 1.0 || bounds.height < 1.0)
+        printf("[DST:LOCK] parent 0x%llx has no size yet\n", parent);
+    return true;
 }
 
 // After a main-thread call whose completion is unknown: is gr attached to
