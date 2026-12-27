@@ -349,6 +349,8 @@ static bool stagestrip_ensure_open_method(void)
     return true;
 }
 
+static bool stagestrip_launch_foreground(const char *bid);
+
 static bool stagestrip_launch_suspended(const char *bid)
 {
     if (!bid || !*bid) return false;
@@ -368,6 +370,12 @@ static bool stagestrip_launch_suspended(const char *bid)
         uint64_t mainOk = r_msg2_main(bidStr, "cyanideStageStripOpen:", 1, 0, 0, 0);
         printf("[STAGE] launch: suspended(main) bid=%s result=%llu\n", bid, mainOk);
         ok = (mainOk & 0xff) != 0;
+    }
+    if (!ok) {
+        bool fgOk = stagestrip_launch_foreground(bid);
+        printf("[STAGE] launch: suspended failed, foreground fallback bid=%s result=%d\n",
+               bid, fgOk ? 1 : 0);
+        ok = fgOk;
     }
     r_msg2_main(bidStr, "release", 0, 0, 0, 0);
     printf("[STAGE] launch: suspended bid=%s result=%d\n", bid, ok ? 1 : 0);
@@ -5369,26 +5377,35 @@ static bool stagestrip_host_stage_picks(StripScenePick *picks,
 
 static bool stagestrip_rebuild_selected_bids(const char *topBid, const char *bottomBid)
 {
-    if (!topBid || !*topBid || !bottomBid || !*bottomBid) return false;
-    if (strcmp(topBid, bottomBid) == 0) {
+    if (!topBid) topBid = "";
+    if (!bottomBid) bottomBid = "";
+    if (!*topBid && !*bottomBid) return false;
+    if (*topBid && *bottomBid && strcmp(topBid, bottomBid) == 0) {
         printf("[STAGE] picker: ignoring duplicate selection %s\n", topBid);
         return false;
     }
 
     StripScenePick picks[2];
     memset(picks, 0, sizeof(picks));
-    if (!stagestrip_get_pick_for_bid(topBid, &picks[0])) {
-        printf("[STAGE] picker: top selection unavailable bid=%s\n", topBid);
-        return false;
+    int pickCount = 0;
+    if (*topBid) {
+        if (!stagestrip_get_pick_for_bid(topBid, &picks[pickCount])) {
+            printf("[STAGE] picker: top selection unavailable bid=%s\n", topBid);
+            return false;
+        }
+        pickCount++;
     }
-    if (!stagestrip_get_pick_for_bid(bottomBid, &picks[1])) {
-        printf("[STAGE] picker: bottom selection unavailable bid=%s\n", bottomBid);
-        return false;
+    if (*bottomBid) {
+        if (!stagestrip_get_pick_for_bid(bottomBid, &picks[pickCount])) {
+            printf("[STAGE] picker: bottom selection unavailable bid=%s\n", bottomBid);
+            return false;
+        }
+        pickCount++;
     }
 
     stagestrip_clear_live_rendering_state();
     StripSize stageSize = stagestrip_stage_size_for_request(4);
-    return stagestrip_host_stage_picks(picks, 2, stageSize, "picker");
+    return stagestrip_host_stage_picks(picks, pickCount, stageSize, "picker");
 }
 
 // Multitasking-only probe (sidebar UI disabled). Tries first to pull a
@@ -5632,8 +5649,10 @@ static bool stagestrip_read_picker_label(uint64_t label, char *out, size_t outLe
 
 static bool stagestrip_apply_picker_selection(const char *top, const char *bottom)
 {
-    if (!top || !*top || !bottom || !*bottom) return false;
-    if (strcmp(top, bottom) == 0) {
+    if (!top) top = "";
+    if (!bottom) bottom = "";
+    if (!*top && !*bottom) return false;
+    if (*top && *bottom && strcmp(top, bottom) == 0) {
         printf("[STAGE] picker: duplicate selection %s, skipping\n", top);
         return false;
     }
@@ -5705,9 +5724,8 @@ static int stagestrip_poll_picker_command(void)
 
     switch (cmd) {
         case kStripPickerCmdApply: {
-            if (!top[0] || !bottom[0]) {
-                printf("[STAGE] picker: apply needs both top + bottom (have top=%s bottom=%s)\n",
-                       top[0] ? top : "—", bottom[0] ? bottom : "—");
+            if (!top[0] && !bottom[0]) {
+                printf("[STAGE] picker: apply needs at least one app selected\n");
             } else {
                 stagestrip_apply_picker_selection(top, bottom);
             }
@@ -5927,7 +5945,8 @@ static int stagestrip_poll_picker_command(void)
             char botAfter[128] = {0};
             strncpy(slot == 0 ? topAfter : botAfter, pendingBid, 127);
             strncpy(slot == 1 ? topAfter : botAfter, slot == 0 ? bottom : top, 127);
-            if (topAfter[0] && botAfter[0] && strcmp(topAfter, botAfter) != 0) {
+            if ((topAfter[0] || botAfter[0]) &&
+                (!(topAfter[0] && botAfter[0]) || strcmp(topAfter, botAfter) != 0)) {
                 if (strcmp(topAfter, gStripPickerTopBid) != 0 ||
                     strcmp(botAfter, gStripPickerBottomBid) != 0) {
                     printf("[STAGE] picker: auto-apply top=%s bottom=%s\n", topAfter, botAfter);

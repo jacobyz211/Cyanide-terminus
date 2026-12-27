@@ -982,8 +982,9 @@ static bool gl_build_group_ios26_per_icon(uint64_t groups,
     GL_CGRect overlayBounds = {0.0, 0.0, overlayFrame.w, overlayFrame.h};
     int added = 0;
 
+    const int maxItems = isDock ? 8 : 20;
     uint32_t oldSettle = r_settle_us(0);
-    for (int i = 0; i < iconCount; i++) {
+    for (int i = 0; i < iconCount && added < maxItems; i++) {
         uint64_t icon = iconViews[i];
         if (!r_is_objc_ptr(icon) || gl_view_is_hidden(icon)) continue;
 
@@ -1174,7 +1175,8 @@ static bool gl_build_group(uint64_t groups,
                                                      ICON_CAP);
     }
     int itemCount = iconCount + largeItemCount;
-    for (int i = 0; i < itemCount; i++) {
+    const int maxItems = isDock ? 8 : 20;
+    for (int i = 0; i < itemCount && added < maxItems; i++) {
         uint64_t icon = itemViews[i];
         if (!r_is_objc_ptr(icon) || gl_view_is_hidden(icon)) continue;
 
@@ -1435,7 +1437,10 @@ bool gravitylite_apply_in_session(GravityLiteConfig config)
     int iosMajor = gl_remote_ios_major();
     bool ios26Detected = iosMajor >= 26;
     bool ios17Detected = iosMajor == 17;
-    bool useLiveIconPath = ios26Detected || ios17Detected;
+    // iOS 27: moving live SBIconViews into a physics overlay hung SpringBoard
+    // for several minutes and forced a reboot. Use snapshots there; keep the
+    // live-icon path for the earlier systems it was validated on.
+    bool useLiveIconPath = (ios26Detected && iosMajor < 27) || ios17Detected;
     printf("[GRAVITY] Using iOS %d %s path.\n",
            iosMajor > 0 ? iosMajor : 0,
            useLiveIconPath

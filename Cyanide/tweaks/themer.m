@@ -1567,10 +1567,11 @@ static int themer_iter_iconviews(uint64_t listView,
                 gThemerLogBudget--;
             }
         }
+        const bool ios27VisibleOnly = themer_host_ios_major() >= 27;
         if (!dynamicOverlay) {
             themer_clear_dynamic_overlay(v);
-            uint64_t icon = themer_application_icon_for_iconview(v);
-            ThemerEntry *entry = themer_lookup_entry(bundle);
+            uint64_t icon = ios27VisibleOnly ? 0 : themer_application_icon_for_iconview(v);
+            ThemerEntry *entry = ios27VisibleOnly ? NULL : themer_lookup_entry(bundle);
             if (entry && r_is_objc_ptr(icon)) {
                 bool changed = false;
                 if (themer_graft_icon_model(icon, image, entry, v, &changed)) {
@@ -1601,7 +1602,7 @@ static int themer_iter_iconviews(uint64_t listView,
             rung = themer_push_image(v, image);
         }
 
-        ThemerEntry *entry = themer_lookup_entry(bundle);
+        ThemerEntry *entry = ios27VisibleOnly ? NULL : themer_lookup_entry(bundle);
         if (entry && !entry->iconServicesSeeded) {
             double iconWidth = themer_icon_width_for_view(v);
             entry->iconServicesSeeded =
@@ -2313,7 +2314,14 @@ bool themer_apply_data_in_session(NSDictionary<NSString *, NSData *> *imageDataB
                themer_host_ios_major(),
                themer_needs_visible_push(NULL));
     }
-    themer_unthem_removed_bundles(previousData, imageDataByBundle);
+    int hostMajor = themer_host_ios_major();
+    bool ios27VisibleOnly = hostMajor >= 27;
+    if (ios27VisibleOnly) {
+        printf("[THEMER] iOS %d safe mode: model/cache writes skipped, visible icon overrides only\n",
+               hostMajor);
+    } else {
+        themer_unthem_removed_bundles(previousData, imageDataByBundle);
+    }
     themer_reset_icon_bundle_cache();
 
     // Resolve the shared icon-image cache + appearances once so the model pass
@@ -2331,7 +2339,9 @@ bool themer_apply_data_in_session(NSDictionary<NSString *, NSData *> *imageDataB
     int rungHits[4] = {0};
     int misses = 0;
     int modelGrafted = 0;
-    if (imageDataByBundle.count <= kThemerBulkModelGraftCap) {
+    if (ios27VisibleOnly) {
+        modelGrafted = 0;
+    } else if (imageDataByBundle.count <= kThemerBulkModelGraftCap) {
         modelGrafted = themer_graft_icon_models_for_theme(imageDataByBundle,
                                                           sharedCache,
                                                           lightAppearance2,

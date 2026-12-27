@@ -31,6 +31,12 @@ underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
 
+**2.0.15:** Tweak stability fixes. Dynamic Stage Lite now applies a single
+selected app and falls back to a foreground launch if the suspended launch
+fails. Gravity Lite uses snapshot views and an icon cap on iOS 27 instead of
+moving live SpringBoard icon views. SnowBoard Lite / Themer uses a visible
+override-only path on iOS 27 and skips icon model-class mutation.
+
 **2.0.14:** Adds native H15 (A16, `read_s6_template` / `zero_s6_template`)
 and H17 (A18, `read_s9_template` / `zero_s9_h18`) carriers from upstream
 Terminus PR #36 and PR #40. This covers matching iOS 27.0/27.0.1 builds for A16 devices and
