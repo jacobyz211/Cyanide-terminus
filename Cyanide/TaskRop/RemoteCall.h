@@ -102,6 +102,10 @@ uint64_t remote_pac(uint64_t remoteThreadAddr, uint64_t address, uint64_t modifi
 // dead thread. FALSE = no cached keys this session.
 bool rc_session_pac_keys(uint64_t *outA, uint64_t *outB);
 bool remote_read(uint64_t src, void *dst, uint64_t size);
+// Copies a C string, reading only its real length: the string may be a small
+// heap block, and reading past it is a memory-tagging fault in the target.
+// Cut to fit and always terminated. False when the string couldn't be read.
+bool remote_read_string(uint64_t src, char *dst, size_t dstSize);
 uint64_t remote_read64(uint64_t src);
 void remote_hexdump(uint64_t remoteAddr, size_t size);
 bool remote_write(uint64_t dst, const void *src, uint64_t size);

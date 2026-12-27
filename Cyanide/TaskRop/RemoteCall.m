@@ -4482,6 +4482,23 @@ bool remote_read(uint64_t src, void *dst, uint64_t size)
     return res;
 }
 
+bool remote_read_string(uint64_t src, char *dst, size_t dstSize)
+{
+    if (!dst || dstSize == 0) return false;
+    dst[0] = '\0';
+    if (!src) return false;
+    uint64_t length = do_remote_call_stable(1000, "strlen",
+                                            src, 0, 0, 0, 0, 0, 0, 0);
+    if (!remote_call_last_call_ok()) return false;
+    if (length > dstSize - 1) length = dstSize - 1;
+    if (length && !remote_read(src, dst, length)) {
+        dst[0] = '\0';
+        return false;
+    }
+    dst[length] = '\0';
+    return true;
+}
+
 bool remote_read_internal(uint64_t src, void *dst, uint64_t size)
 {
     if (g_RC_vphoneBridge)
