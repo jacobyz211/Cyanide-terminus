@@ -9,6 +9,7 @@
 | 🧪 Terminus (beta) | iPhone 17 Pro Max (`iPhone18,2`) on iOS **27.0.1** (`24A446`) — tweaks confirmed applying on-device; see [Beta 1](https://github.com/kolbicz/Cyanide-terminus/releases/tag/beta-1) |
 | 🧪 Terminus (in progress) | iPhone 11 / 11 Pro / SE (2nd generation) on iOS **27.2.1** (`24B156`) — kernel read/write works, but the in-memory SpringBoard tweak layer does not run yet |
 | 🧪 Terminus (experimental fork) | iPhone 15 Pro / 15 Pro Max (`iPhone16,1` / `iPhone16,2`) on iOS **27.0.1** (`24A446`) — A17 Pro profile ported from upstream Terminus PR #15/#33; built from this fork and not yet validated end-to-end in Cyanide |
+| 🧪 Terminus (lara-f2 coverage) | **All iOS 27.0 – 27.2.1 device/build pairs from lara-f2 signed profiles: 87 devices, 1502 builds**, including iPhone 11 / 11 Pro / SE2, iPhone 14 / 14 Plus, iPhone 14 Pro / Pro Max, iPhone 15 / 15 Plus, iPhone 16 / 16 Pro, and iPads. iOS 27.3+ is excluded (Apple fixed the ANE bug). |
 | ❌ Not supported | iOS 16.x and earlier, **18.7.2 – 25.x**, **26.1 and later** on the DarkSword path; any iOS 27 device/build without an exact Terminus profile |
 
 **Memory Integrity Enforcement (iPhone 17 / A19 and M5) blocks the DarkSword exploit, not the Terminus ANE primitive.** On iOS 27, Cyanide uses [Terminus](https://github.com/Revealer-team/Terminus) and admits only exact machine/build pairs whose kernel offsets and ANE geometry have been ported. The iPhone 17 Pro Max has now been run on-device and applies tweaks; the A13 rows (iPhone 11 / 11 Pro / SE 2) acquire kernel read/write but cannot yet apply tweaks. Unknown iOS 27 targets fail before ANE initialization.
@@ -29,6 +30,12 @@ device/build is immediately visible. This UI port is still experimental; the
 underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
+
+**2.0.11:** Matches lara-f2's supported OS range. The generated table now holds
+1502 signed-profile rows for iOS 27.0 - 27.2.1 across 87 devices (all
+lara-f2-supported device/build pairs) and drops the 5 iOS 27.3 builds, where
+Apple fixed the ANE plane-ID bug. iOS 27.3+ now shows an explicit unsupported
+message.
 
 **2.0.10:** Fixes the iPhone 14 Plus (`iPhone14,8`) and other generated iOS 27
 profiles that failed at Terminus initialization. Generated rows now use the
