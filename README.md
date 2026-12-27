@@ -31,6 +31,10 @@ underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
 
+**2.0.18:** Reverts the 2.0.17 active-CPU SpringBoard thread scan. That scan
+made the exploit run much slower and could freeze the app. Keeps the iPhone
+19 KASLR headroom and ANE no-memory retry from 2.0.17.
+
 **2.0.17:** Duo general sessions now prefer a SpringBoard thread active on a
 CPU. This avoids the 25-second EXC_GUARD timeout that left the exception
 handler installed and forced a reboot. The KASLR memory headroom increase now

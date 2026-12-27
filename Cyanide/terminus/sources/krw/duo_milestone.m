@@ -10995,42 +10995,6 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay, BOOL runFiveIcon,
          * thread pointer for non-first threads (the first thread's prev is
          * the task's thread-list head address). */
         targetExpectedPrev = firstThread;
-        /* An idle SpringBoard worker can sleep through our wake posts and
-         * never consume AST_GUARD, which times out and strands the exception
-         * handler until reboot. Prefer a thread active on a CPU so it returns
-         * to userspace and traps immediately (same idea as lara v1.0.29). */
-        if (o->thread_machine_cpu_data && o->cpu_active_thread) {
-            uint64_t scan = 0, prev = targetListHead;
-            if (RCReadPointer(targetListHead, &scan, NULL,
-                              @"SpringBoard thread scan")) {
-                for (int index = 0; index < 64 &&
-                     scan && scan != targetListHead; index++) {
-                    uint64_t cpuData = 0, active = 0;
-                    BOOL onCPU = RCRead64(scan + o->thread_machine_cpu_data,
-                                          &cpuData, NULL,
-                                          @"target thread cpu_data") &&
-                        RCIsKernelPointer(cpuData) &&
-                        RCRead64(cpuData + o->cpu_active_thread, &active, NULL,
-                                 @"cpu active_thread") &&
-                        RCCanonicalize(active) == RCCanonicalize(scan);
-                    if (onCPU) {
-                        targetThread = scan;
-                        targetExpectedPrev = prev;
-                        RCLog(logger,
-                              @"RC DUO TARGET active=1 thread=0x%016llx index=%d",
-                              scan, index);
-                        break;
-                    }
-                    uint64_t next = 0;
-                    if (!RCReadPointer(scan + o->thread_task_threads, &next,
-                                       NULL, @"next target thread") ||
-                        !RCIsKernelPointer(next) || next == targetListHead)
-                        break;
-                    prev = scan;
-                    scan = next;
-                }
-            }
-        }
     }
     if (!RCReadPointer(targetThread + o->thread_t_tro, &targetTro,
                        &operationError, @"SpringBoard thread_ro") ||
