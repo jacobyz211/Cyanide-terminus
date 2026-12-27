@@ -24,12 +24,14 @@ table and Cyanide's admission list. The unsigned IPA is built by the
 workflow on a `macos-26-intel` runner (the arm64 macOS runner labels stay queued
 on this account). Download the artifact from the latest green run on `main`,
 sideload it with Feather/Sideloadly/AltStore, and make sure the installed app
-reports **2.0.22**. The unsupported screen now prints the detected machine,
+reports **2.0.23**. The unsupported screen now prints the detected machine,
 build, offset-table and profile admission so a stale IPA or a different
 device/build is immediately visible. This UI port is still experimental; the
 underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
+
+**2.0.23:** Fixes Gravity Lite hanging after the Duo SpringBoard session opens. Main-thread calls now run directly on SpringBoard main thread when the Duo session already executes there.
 
 **2.0.22:** Ports the Cylinder-Reborn hub from lara-f2 v1.0.30 into Settings → Lara → Cylinder: embedded Lua 5.5.1, 62 bundled effects, effect/formula selection, script viewer, validation, Lua preview, and SpringBoard hook probe/visibility hook. Live SpringBoard per-frame Lua animation is not applied with RemoteCall-only primitives. Includes Cylinder/Lua MIT license files and credits. Confirms the Gravity Lite iOS 27 snapshot path.
 
