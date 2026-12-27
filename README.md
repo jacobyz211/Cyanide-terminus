@@ -31,6 +31,12 @@ underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
 
+**2.0.14:** Adds native H15 (A16, `read_s6_template` / `zero_s6_template`)
+and H17 (A18, `read_s9_template` / `zero_s9_h18`) carriers from upstream
+Terminus PR #36 and PR #40. This covers matching iOS 27.0/27.0.1 builds for A16 devices and
+iPhone 16 Pro / 16 Pro Max. iPhone 17 and iPhone 17 Pro
+on iOS 27.0 (`24A435`, `24A437`) and 27.0.1 (`24A446`) remain supported.
+
 **2.0.13:** Raises the KASLR memory headroom to 1536 MB on the iPhone 17
 family (`iPhone18,1` - `iPhone18,5`). Those devices have 8 GB RAM and iOS
 killed the app at about 5.1 GB held during the leak. This fixes the boot-loop
