@@ -93,7 +93,7 @@ jobs:
           VERSION="${{ steps.app_version.outputs.version }}"
           BUILD="${{ steps.app_version.outputs.build }}"
           TAG="v${VERSION}-beta"
-          sed -e "s/{{VERSION}}/${VERSION}/g" -e "s/{{BUILD}}/${BUILD}/g" RELEASE_NOTES.md > /tmp/release-notes.md
+          sed -e "s/{{VERSION}}/${VERSION}/g" -e "s/{{BUILD}}/${BUILD}/g" .github/beta-release-notes.md > /tmp/release-notes.md
           IPA="$(ls -1 build/Cyanide-*.ipa | head -n 1)"
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --title "Cyanide ${VERSION} Beta (unsigned IPA)" --notes-file /tmp/release-notes.md --prerelease
