@@ -1,0 +1,59 @@
+name: Build unsigned Cyanide IPA (iPhone16,1 fork)
+
+on:
+  push:
+    branches:
+      - iphone16-1-24a446
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Show Xcode and SDK
+        run: |
+          xcode-select -p
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Build unsigned arm64e Release IPA
+        env:
+          CONFIG: Release
+          ARCHS: arm64e
+        run: ./scripts/build.sh
+
+      - name: Verify IPA structure
+        run: |
+          set -euo pipefail
+          IPA="$(ls -1 build/Cyanide-*.ipa | head -n 1)"
+          echo "IPA path: $IPA"
+          ls -lh "$IPA"
+          unzip -l "$IPA" | head -n 60
+          rm -rf /tmp/ipa-verify && mkdir -p /tmp/ipa-verify
+          unzip -q "$IPA" -d /tmp/ipa-verify
+          test -d /tmp/ipa-verify/Payload/Cyanide.app
+          test -f /tmp/ipa-verify/Payload/Cyanide.app/Cyanide
+          test -f /tmp/ipa-verify/Payload/Cyanide.app/Info.plist
+          lipo -archs /tmp/ipa-verify/Payload/Cyanide.app/Cyanide
+          lipo -archs /tmp/ipa-verify/Payload/Cyanide.app/Cyanide | grep -q 'arm64e'
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' /tmp/ipa-verify/Payload/Cyanide.app/Info.plist
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' /tmp/ipa-verify/Payload/Cyanide.app/Info.plist
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' /tmp/ipa-verify/Payload/Cyanide.app/Info.plist
+          echo "IPA=$IPA" >> "$GITHUB_ENV"
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Cyanide-iphone16-1-24a446-unsigned-ipa
+          path: build/Cyanide-*.ipa
+          if-no-files-found: error
+          retention-days: 14
