@@ -28,12 +28,20 @@ table and Cyanide's admission list. The unsigned IPA is built by the
 workflow on a `macos-26-intel` runner (the arm64 macOS runner labels stay queued
 on this account). Download the artifact from the latest green run on `main`,
 sideload it with Feather/Sideloadly/AltStore, and make sure the installed app
-reports **2.0.6**. The unsupported screen now prints the detected machine,
+reports **2.0.19**. The unsupported screen now prints the detected machine,
 build, offset-table and profile admission so a stale IPA or a different
 device/build is immediately visible. This UI port is still experimental; the
 underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
+
+**2.0.19:** Merges kolbicz/Cyanide-terminus main (Beta 2): safety pauses
+every 20 seconds of SpringBoard work, SpringBoard restart detection, main-thread
+targeting, bounds-checked RemoteCall strings, Home Screen layout/Double Tap
+fixes, and the community device profiles. Keeps the 1502-row iOS 27 profile
+table (87 devices, including iPhone 14 / 14 Plus on 27.0.1) and native A13/A14
+carriers. Gravity Lite no longer scans every SpringBoard subview to find its
+overlay and stops its Home Screen lookup after 15 seconds.
 
 **2.0.18:** Reverts the 2.0.17 active-CPU SpringBoard thread scan. That scan
 made the exploit run much slower and could freeze the app. Keeps the iPhone
