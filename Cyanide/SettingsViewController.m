@@ -7010,6 +7010,11 @@ static void settings_apply_axonlite_once_async(const char *reason)
 + (void)reloadLocationControl;
 @end
 
+// Swift (cylinders/CylinderSupport.swift): hosts the Cylinder-Reborn hub.
+@interface CYCylinderHost : NSObject
++ (UIViewController *)makeViewController;
+@end
+
 // --- Location shortcut: measured switcher-card removal delay ---------------
 //
 // SpringBoard removes Cyanide's switcher card (ending Cyanide, like a
@@ -15991,6 +15996,7 @@ UIViewController *settings_make_daemons_viewer(void)
 - (NSArray<NSDictionary *> *)laraRows
 {
     return @[
+        @{ @"title": @"Cylinder", @"icon": @"circle.dashed", @"color": [UIColor systemIndigoColor], @"section": @(-1), @"custom": @"cylinder" },
         @{ @"title": @"Performance HUD",  @"icon": @"gauge.with.dots.needle.67percent", @"color": [UIColor systemPinkColor],   @"section": @(-1), @"custom": @"lara", @"lara": @(LaraToolPerformanceHUD) },
         @{ @"title": @"Debug Overlay",    @"icon": @"ladybug.fill",          @"color": [UIColor systemOrangeColor], @"section": @(-1), @"custom": @"lara", @"lara": @(LaraToolDebugOverlay) },
         @{ @"title": @"Upside Down",      @"icon": @"arrow.up.and.down.circle.fill", @"color": [UIColor systemIndigoColor], @"section": @(-1), @"custom": @"lara", @"lara": @(LaraToolUpsideDown) },
@@ -20333,6 +20339,10 @@ void cyanide_present_contact(UIViewController *host)
             case RootSectionWarning:
                 return;
             case RootSectionLara: {
+                if ([self.laraRows[indexPath.row][@"custom"] isEqualToString:@"cylinder"]) {
+                    [self.navigationController pushViewController:[CYCylinderHost makeViewController] animated:YES];
+                    return;
+                }
                 if ([self.laraRows[indexPath.row][@"mg"] boolValue]) {
                     [self.navigationController pushViewController:[MobileGestaltViewController new] animated:YES];
                     return;

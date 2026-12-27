@@ -4,6 +4,9 @@
 
 ## New in {{VERSION}}
 
+- Added the Cylinder-Reborn port from lara-f2 v1.0.30 under Lara → Cylinder: embedded Lua 5.5.1, 62 bundled effects, effect/formula selection, script viewer, validation, Lua page preview, and the SpringBoard hook probe/visibility hook. Live SpringBoard per-frame Lua animation is still not applied because Cyanide uses RemoteCall only; the app explains this in the SpringBoard screen. MIT credits are included.
+- Confirmed the Gravity Lite iOS 27 snapshot path: Cyanide already uses snapshots on iOS 27 instead of the live-icon hierarchy.
+
 - Added H13/A14 RemoteCall support for the iPhone 12 family from PR #2: runtime shared-region slide discovery, bounded ANE hold-flush for long RemoteCall sessions, and a fast-path slide check to avoid watchdog timeouts.
 - Improved the old bulk-session message: if you upgrade from 2.0.19 and see it, reboot the iPhone once so the old session marker clears.
 
