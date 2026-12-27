@@ -566,9 +566,32 @@ static BOOL Write64(NSMutableData *data, NSUInteger offset, uint64_t value) {
     return YES;
 }
 
+static BOOL UsesH13NativeReadCarrier(const KRWTargetProfile *profile) {
+    return profile && profile->readTemplate &&
+        strcmp(profile->readTemplate, "read_h13_template") == 0;
+}
+
 static BOOL UsesH12NativeReadCarrier(const KRWTargetProfile *profile) {
     return profile && profile->readTemplate &&
-        strcmp(profile->readTemplate, "read_h12_template") == 0;
+        (strcmp(profile->readTemplate, "read_h12_template") == 0 ||
+         UsesH13NativeReadCarrier(profile));
+}
+
+static BOOL UsesH12NativeZeroCarrier(const KRWTargetProfile *profile) {
+    return profile && profile->zeroMapCount == 1 &&
+        profile->zeroTemplate &&
+        (strcmp(profile->zeroTemplate, "zero_h12_template") == 0 ||
+         strcmp(profile->zeroTemplate, "zero_h13_template") == 0);
+}
+
+// Only the A13/H12 carrier needs the exact-template direct-zero route: its
+// native zero graph can republish parser residue. H13's two-map zero carrier
+// uses the composed zero+max route instead.
+static BOOL UsesH12ExactZeroCarrier(const KRWTargetProfile *profile) {
+    return profile && profile->zeroMapCount == 1 &&
+        profile->readTemplate && profile->zeroTemplate &&
+        strcmp(profile->readTemplate, "read_h12_template") == 0 &&
+        strcmp(profile->zeroTemplate, "zero_h12_template") == 0;
 }
 
 static BOOL H12NativeReadCarrierMatchesProfile(
@@ -2502,11 +2525,17 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     // returns a live program after processing the malicious PlanarMap pair.
     // Pin that completion shape as tightly as the legacy post-store reject:
     // the exact H12 carrier has eight inputs and one output.
-    BOOL h12Completed = _profile->hwxCPUSubtype == 3 &&
-        _profile->zeroMapCount == 1 && !result.exceptionRaised &&
+    BOOL h12Completed = UsesH12NativeZeroCarrier(_profile) &&
+        !result.exceptionRaised &&
         result.loaded && result.programHandle != 0 &&
         result.numInputs == 8 && result.numOutputs == 1 && !result.loadError;
-    BOOL completed = h12Completed || [self acceptsCompletedModelLoad:result];
+    // H13's two-map zero-redirect carrier completes successfully; the
+    // redirect suppresses the post-store helper writeback instead.
+    BOOL h13Completed = _profile->hwxCPUSubtype == 4 &&
+        _profile->zeroMapCount == 2 && !result.exceptionRaised &&
+        result.loaded && result.programHandle != 0 && !result.loadError;
+    BOOL completed = h12Completed || h13Completed ||
+        [self acceptsCompletedModelLoad:result];
     if (!completed &&
         ![self expectedFailResult:result op:@"zero64" error:error]) return NO;
     if (loadResult) *loadResult = result;
@@ -2600,7 +2629,13 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     BOOL h18Completed = _profile->zeroMapCount == 2 &&
         !result.exceptionRaised && result.loaded && result.programHandle != 0 &&
         result.numInputs == 7 && result.numOutputs == 1;
-    BOOL completed = h18Completed || [self acceptsCompletedModelLoad:result];
+    // H13 (subtype 4) accepts the pinned max graph as a completed load
+    // instead of returning the H12/H16 post-store failure.
+    BOOL h13Completed = _profile->hwxCPUSubtype == 4 &&
+        !result.exceptionRaised && result.loaded && result.programHandle != 0 &&
+        result.numInputs == 7 && result.numOutputs == 1 && !result.loadError;
+    BOOL completed = h18Completed || h13Completed ||
+        [self acceptsCompletedModelLoad:result];
     if (!completed &&
         ![self expectedFailResult:result op:@"write64_max" error:error]) return NO;
     if (loadResult) *loadResult = result;
@@ -2988,7 +3023,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         return [self fail:@"write64_exact target window overflow"
                          code:29 error:error];
     }
-    const BOOL h12DirectZero = UsesH12NativeReadCarrier(_profile) && value == 0;
+    const BOOL h12DirectZero = UsesH12ExactZeroCarrier(_profile) && value == 0;
     if (UsesComposedExactWrite(_profile) && !h12DirectZero) {
         // Clear the target first so the unsigned-max carrier produces the
         // requested value exactly. UINT64_MAX needs no destructive clear.
@@ -3211,7 +3246,13 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         _profile->zeroMapCount == 2 && result &&
         !result.exceptionRaised && result.loaded && result.programHandle != 0 &&
         result.numInputs == 16 && result.numOutputs == 2 && !result.loadError;
-    BOOL completed = h18Completed || [self acceptsCompletedModelLoad:result];
+    // H13 accepts the pinned exact graph as a completed load without the
+    // H18 --exact-loaded-probe opt-in.
+    BOOL h13Completed = _profile->hwxCPUSubtype == 4 && result &&
+        !result.exceptionRaised && result.loaded && result.programHandle != 0 &&
+        result.numInputs == 16 && result.numOutputs == 2 && !result.loadError;
+    BOOL completed = h18Completed || h13Completed ||
+        [self acceptsCompletedModelLoad:result];
     if (!result || (!completed &&
         ![self expectedFailResult:result op:@"write64_exact" error:error])) {
         _exactScratchReady = NO;
@@ -3482,8 +3523,8 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     }
     // Keep every store through the profiled result register inside the owned
     // HOST_VM_INFO64 snapshot. 24B156 uses the enclosing frame's saved x27
-    // (planes 235/236), while
-    // 24A94425 writes its result object through saved x26 (planes 237/238).
+    // (planes 235/236), while 24A94425 and the validated H13/A14 carrier
+    // write its result object through saved x26 (planes 237/238).
     // Both callers place the returned halves at +0x48/+0x90, and all six
     // potentially touched qwords are captured below.
     uint64_t forgedReadSink = relay;
@@ -3491,9 +3532,12 @@ static void KSLideLogToContext(void *opaque, const char *message) {
     uint32_t readSinkHighPlane = _profile->readSinkHighPlane;
     uint32_t readContextLowPlane = 251;
     uint32_t readContextHighPlane = readContextLowPlane + 1;
+    BOOL h13NativeReadCarrier = UsesH13NativeReadCarrier(_profile);
     if (readSinkHighPlane != readSinkLowPlane + 1 ||
-        (h12NativeReadCarrier ? readSinkLowPlane != 235 :
-         (readSinkLowPlane != 235 && readSinkLowPlane != 237))) {
+        (h13NativeReadCarrier
+            ? (readSinkLowPlane != 235 && readSinkLowPlane != 237)
+            : (h12NativeReadCarrier ? readSinkLowPlane != 235 :
+               (readSinkLowPlane != 235 && readSinkLowPlane != 237)))) {
         return [self fail:@"profile read sink planes are unsupported"
                          code:34 error:error];
     }
