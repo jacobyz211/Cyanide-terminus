@@ -15,7 +15,7 @@
 
 > **Terminus status (iOS 27 is early beta — expect breakage):** on the iPhone 17 Pro Max (27.0.1) the full chain runs end to end: it acquires kernel read/write, opens the SpringBoard channel, and applies tweaks. On the A13 rows (iPhone 11 / 11 Pro / SE 2, 27.2.1) the primitive's profile is validated and Cyanide reaches kernel read/write and opens the SpringBoard channel, but the in-memory RemoteCall arm into SpringBoard fails, so no tweak runs there yet. Frameworks were checked against both 27.0.1 (`24A446`) and 27.2.1 (`24B156`); the gap on A13 is the SpringBoard injection layer, not iOS version compatibility.
 
-### iPhone 15 Pro fork build (2.0.5)
+### iPhone 15 Pro fork build (2.0.6)
 
 This fork carries the iPhone16,1 / 24A446 profile in both the Terminus target
 table and Cyanide's admission list. The unsigned IPA is built by the
@@ -23,12 +23,21 @@ table and Cyanide's admission list. The unsigned IPA is built by the
 workflow on a `macos-26-intel` runner (the arm64 macOS runner labels stay queued
 on this account). Download the artifact from the latest green run on `main`,
 sideload it with Feather/Sideloadly/AltStore, and make sure the installed app
-reports **2.0.5**. The unsupported screen now prints the detected machine,
+reports **2.0.6**. The unsupported screen now prints the detected machine,
 build, offset-table and profile admission so a stale IPA or a different
 device/build is immediately visible. This UI port is still experimental; the
 underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
+
+**2.0.6:** Dynamic Stage Lite now asks SpringBoard's scene manager directly for
+picked apps' scene handles instead of scanning every scene on each poll. It
+falls back to a full scan only if that lookup is empty, and the apply loop is
+shorter so it does not stall SpringBoard. Launching the app retries on the main
+thread if the worker-thread launch fails. The Duo channel open now posts
+harmless SpringBoard state notifications while waiting for AST_GUARD, so an
+idle target thread wakes instead of timing out after 25 s. Keeps 2.0.5 Stage
+re-enable and iOS 27 scene-manager lookup.
 
 **2.0.5:** Dynamic Stage Lite is enabled again on iOS 27. SpringBoard no longer
 has `SBSceneManagerCoordinator mainDisplaySceneManager`; Stage now gets the

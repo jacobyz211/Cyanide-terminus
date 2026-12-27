@@ -25,6 +25,9 @@
  * exact target and used here only by the app-owned transition proof. */
 extern int getcontext(ucontext_t *);
 
+/* Darwin notification post; used only to wake an idle SpringBoard thread. */
+extern uint32_t notify_post(const char *name);
+
 /* Present in libSystem on iOS, but intentionally omitted from the public SDK. */
 extern kern_return_t mach_vm_allocate(vm_map_t, mach_vm_address_t *,
                                       mach_vm_size_t, int);
@@ -11251,11 +11254,37 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay, BOOL runFiveIcon,
     RCLog(logger, @"RC DUO INJECT ast=0x%x code=0x%016llx state=issued",
           RCASTGuard, guardCode);
 
-    // Give SpringBoard's oldest thread more time to wake from an idle
-    // runloop and consume AST_GUARD. On iOS 27 the thread can sleep for more
-    // than 10s while the device is sitting on the Cyanide screen.
-    if (!RCWaitException(exceptionPort, &firstException, 25000,
-                         &operationError, @"SpringBoard EXC_GUARD")) {
+    // The non-main target thread can sit in a long mach_msg wait while the
+    // device is on Cyanide's screen, so AST_GUARD is not consumed until it
+    // wakes. Post harmless SpringBoard state notifications while waiting so
+    // its observers/dispatch workers wake up, and retry the receive in short
+    // slices instead of one long blocking wait.
+    BOOL firstTrapDelivered = NO;
+    NSError *guardWaitError = nil;
+    for (int guardAttempt = 0; guardAttempt < 50; guardAttempt++) {
+        notify_post("com.apple.springboard.lockstate");
+        notify_post("com.apple.springboard.hasBlankedScreen");
+        notify_post("com.apple.iokit.hid.displayStatus");
+        guardWaitError = nil;
+        if (RCWaitException(exceptionPort, &firstException, 500,
+                            &guardWaitError, @"SpringBoard EXC_GUARD")) {
+            firstTrapDelivered = YES;
+            if (guardAttempt > 0) {
+                RCLog(logger,
+                      @"RC DUO INJECT first_trap=received attempt=%d",
+                      guardAttempt + 1);
+            }
+            break;
+        }
+        operationError = guardWaitError;
+        if (!guardWaitError || guardWaitError.code != 31) break;
+        NSString *waitMessage = guardWaitError.localizedDescription ?: @"";
+        if ([waitMessage rangeOfString:@"0x10004003"].location == NSNotFound)
+            break;
+    }
+    if (!firstTrapDelivered) {
+        if (!operationError)
+            operationError = RCError(31, @"SpringBoard EXC_GUARD exception wait failed");
         goto cleanup;
     }
     firstExceptionReceived = YES;

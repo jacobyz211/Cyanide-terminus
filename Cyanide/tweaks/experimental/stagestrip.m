@@ -356,11 +356,22 @@ static bool stagestrip_launch_suspended(const char *bid)
     uint64_t bidStr = r_nsstr_retained(bid);
     if (!r_is_objc_ptr(bidStr)) return false;
 
-    uint64_t ok = r_dlsym_call(R_TIMEOUT, "SBSLaunchApplicationWithIdentifier",
-                               bidStr, 1, 0, 0, 0, 0, 0, 0);
+    // Try the normal worker-thread launch first. If iOS 27 rejects it, call
+    // SBSLaunchApplicationWithIdentifier on SpringBoard's main thread through
+    // the registered -cyanideStageStripOpen: method. The selector argument is
+    // non-zero, which the function reads as suspended=YES.
+    uint64_t workerOk = r_dlsym_call(R_TIMEOUT, "SBSLaunchApplicationWithIdentifier",
+                                      bidStr, 1, 0, 0, 0, 0, 0, 0);
+    printf("[STAGE] launch: suspended(worker) bid=%s result=%llu\n", bid, workerOk);
+    bool ok = (workerOk & 0xff) != 0;
+    if (!ok && gStripOpenMethodAdded && r_sel("cyanideStageStripOpen:")) {
+        uint64_t mainOk = r_msg2_main(bidStr, "cyanideStageStripOpen:", 1, 0, 0, 0);
+        printf("[STAGE] launch: suspended(main) bid=%s result=%llu\n", bid, mainOk);
+        ok = (mainOk & 0xff) != 0;
+    }
     r_msg2_main(bidStr, "release", 0, 0, 0, 0);
-    printf("[STAGE] launch: suspended bid=%s result=%llu\n", bid, ok);
-    return (ok & 0xff) != 0;
+    printf("[STAGE] launch: suspended bid=%s result=%d\n", bid, ok ? 1 : 0);
+    return ok;
 }
 
 // Same as stagestrip_launch_suspended but passes suspended=NO, so the target
@@ -1012,8 +1023,19 @@ static bool stagestrip_bid_is_self(const char *bid)
 
 // Get the main display SBSceneManager via SBSceneManagerCoordinator. Used to
 // resolve a persistence identifier into a live SBApplicationSceneHandle.
+// The lookup is cached for the current apply only (SpringBoard resprings
+// invalidate the pointer; reset it at apply start/end).
+static uint64_t gStripMainSceneManagerCache = 0;
+
+static void stagestrip_reset_scene_manager_cache(void)
+{
+    gStripMainSceneManagerCache = 0;
+}
+
 static uint64_t stagestrip_main_scene_manager(void)
 {
+    if (gStripMainSceneManagerCache) return gStripMainSceneManagerCache;
+
     // iOS 26 and earlier: SBSceneManagerCoordinator held the main-display
     // manager. iOS 27 removed that class and selector. SpringBoard's app
     // delegate now has -sceneManager, and its SBWindowSceneManager also
@@ -1023,6 +1045,7 @@ static uint64_t stagestrip_main_scene_manager(void)
         uint64_t mgr = r_msg2_main(cls, "mainDisplaySceneManager", 0, 0, 0, 0);
         if (r_is_objc_ptr(mgr)) {
             printf("[STAGE] mgr: SBSceneManagerCoordinator.mainDisplaySceneManager=0x%llx\n", mgr);
+            gStripMainSceneManagerCache = mgr;
             return mgr;
         }
         printf("[STAGE] mgr: SBSceneManagerCoordinator.mainDisplaySceneManager nil\n");
@@ -1039,6 +1062,7 @@ static uint64_t stagestrip_main_scene_manager(void)
         uint64_t mgr = r_msg2_main(delegate, "sceneManager", 0, 0, 0, 0);
         if (r_is_objc_ptr(mgr)) {
             printf("[STAGE] mgr: appDelegate.sceneManager=0x%llx delegate=0x%llx\n", mgr, delegate);
+            gStripMainSceneManagerCache = mgr;
             return mgr;
         }
         printf("[STAGE] mgr: appDelegate.sceneManager nil delegate=0x%llx\n", delegate);
@@ -1050,6 +1074,7 @@ static uint64_t stagestrip_main_scene_manager(void)
         if (r_is_objc_ptr(mgr)) {
             printf("[STAGE] mgr: delegate.windowSceneManager.sceneManager=0x%llx wsm=0x%llx\n",
                    mgr, windowSceneManager);
+            gStripMainSceneManagerCache = mgr;
             return mgr;
         }
         printf("[STAGE] mgr: delegate.windowSceneManager.sceneManager nil wsm=0x%llx\n",
@@ -1064,6 +1089,7 @@ static uint64_t stagestrip_main_scene_manager(void)
         uint64_t mgr = r_msg2_main(workspace, "sceneManager", 0, 0, 0, 0);
         if (r_is_objc_ptr(mgr)) {
             printf("[STAGE] mgr: workspace.sceneManager=0x%llx\n", mgr);
+            gStripMainSceneManagerCache = mgr;
             return mgr;
         }
     }
@@ -1833,6 +1859,32 @@ static bool stagestrip_scene_id_bid_hint(const char *sceneID, char *out, size_t 
     return true;
 }
 
+static uint64_t stagestrip_first_remote_object(uint64_t obj)
+{
+    if (!r_is_objc_ptr(obj)) return 0;
+    if (r_responds(obj, "application")) return obj;
+    if (r_responds(obj, "anyObject")) {
+        uint64_t v = r_msg2_main(obj, "anyObject", 0, 0, 0, 0);
+        if (r_is_objc_ptr(v)) return v;
+    }
+    if (r_responds(obj, "firstObject")) {
+        uint64_t v = r_msg2_main(obj, "firstObject", 0, 0, 0, 0);
+        if (r_is_objc_ptr(v)) return v;
+    }
+    if (r_responds(obj, "allObjects")) {
+        uint64_t arr = r_msg2_main(obj, "allObjects", 0, 0, 0, 0);
+        if (r_is_objc_ptr(arr) && r_responds(arr, "count") &&
+            r_responds(arr, "objectAtIndex:")) {
+            uint64_t count = r_msg2_main(arr, "count", 0, 0, 0, 0);
+            if (count > 0) {
+                uint64_t v = r_msg2_main(arr, "objectAtIndex:", 0, 0, 0, 0);
+                if (r_is_objc_ptr(v)) return v;
+            }
+        }
+    }
+    return 0;
+}
+
 static bool stagestrip_find_live_pick_for_bid(const char *wantedBid, StripScenePick *out)
 {
     if (!wantedBid || !*wantedBid || !out) return false;
@@ -1844,6 +1896,60 @@ static bool stagestrip_find_live_pick_for_bid(const char *wantedBid, StripSceneP
         printf("[STAGE] picker: scene manager unavailable for bid=%s\n", wantedBid);
         return false;
     }
+    // Fast path: ask the manager directly for this app's scene handles.
+    // Scanning allScenes and reading every handle's application is very slow
+    // (hundreds of RemoteCalls) and can stall SpringBoard on iOS 27.
+    if (r_responds(mgr, "externalApplicationSceneHandlesForBundleIdentifiers:")) {
+        uint64_t bidStr = r_nsstr_retained(wantedBid);
+        uint64_t NSSet = r_class("NSSet");
+        if (r_is_objc_ptr(bidStr) && r_is_objc_ptr(NSSet)) {
+            bool ownSet = false;
+            uint64_t setObj = 0;
+            if (r_responds(NSSet, "setWithObject:")) {
+                setObj = r_msg2_main(NSSet, "setWithObject:", bidStr, 0, 0, 0);
+            } else {
+                uint64_t setAlloc = r_msg2_main(NSSet, "alloc", 0, 0, 0, 0);
+                if (r_is_objc_ptr(setAlloc)) {
+                    setObj = r_msg2_main(setAlloc, "initWithObjects:", bidStr, 0, 0, 0);
+                    ownSet = r_is_objc_ptr(setObj);
+                }
+            }
+            if (r_is_objc_ptr(setObj)) {
+                uint64_t result = r_msg2_main(mgr,
+                    "externalApplicationSceneHandlesForBundleIdentifiers:",
+                    setObj, 0, 0, 0);
+                uint64_t candidate = result;
+                if (r_is_objc_ptr(candidate) && r_responds(candidate, "objectForKey:")) {
+                    uint64_t v = r_msg2_main(candidate, "objectForKey:", bidStr, 0, 0, 0);
+                    if (r_is_objc_ptr(v)) candidate = v;
+                }
+                uint64_t handle = stagestrip_first_remote_object(candidate);
+                uint64_t scene = 0;
+                if (r_is_objc_ptr(handle)) {
+                    if (r_responds(handle, "scene"))
+                        scene = r_msg2_main(handle, "scene", 0, 0, 0, 0);
+                    if (!r_is_objc_ptr(scene) && r_responds(handle, "sceneIfExists"))
+                        scene = r_msg2_main(handle, "sceneIfExists", 0, 0, 0, 0);
+                }
+                if (r_is_objc_ptr(handle) && r_is_objc_ptr(scene)) {
+                    out->handle = handle;
+                    out->scene = scene;
+                    strncpy(out->bid, wantedBid, sizeof(out->bid) - 1);
+                    printf("[STAGE] picker: fast-resolved bid=%s scene=0x%llx handle=0x%llx\n",
+                           wantedBid, scene, handle);
+                    if (ownSet) r_msg2_main(setObj, "release", 0, 0, 0, 0);
+                    r_msg2_main(bidStr, "release", 0, 0, 0, 0);
+                    return true;
+                }
+                printf("[STAGE] picker: fast lookup empty for bid=%s (result=0x%llx handle=0x%llx scene=0x%llx)\n",
+                       wantedBid, result, handle, scene);
+                if (ownSet) r_msg2_main(setObj, "release", 0, 0, 0, 0);
+            }
+        }
+        if (r_is_objc_ptr(bidStr) && r_responds(bidStr, "release"))
+            r_msg2_main(bidStr, "release", 0, 0, 0, 0);
+    }
+
     uint64_t scenesSet = r_msg2_main(mgr, "allScenes", 0, 0, 0, 0);
     uint64_t arr = r_is_objc_ptr(scenesSet)
         ? r_msg2_main(scenesSet, "allObjects", 0, 0, 0, 0) : 0;
@@ -1866,17 +1972,31 @@ static bool stagestrip_find_live_pick_for_bid(const char *wantedBid, StripSceneP
             ? r_msg2_main(idObj, "UTF8String", 0, 0, 0, 0) : 0;
         if (!cstr) continue;
 
-        char idBuf[160] = {0};
+        char idBuf[256] = {0};
         if (!stagestrip_read_remote_cstr(cstr, idBuf, sizeof(idBuf))) continue;
-        if (strncmp(idBuf, "sceneID:", 8) != 0) continue;
+        // Keep scenes even if iOS 27 changes the sceneID: format.
 
         uint64_t handle = r_msg2_main(mgr, "existingSceneHandleForScene:", scene, 0, 0, 0);
+        if (!r_is_objc_ptr(handle) && idBuf[0] &&
+            r_responds(mgr, "existingSceneHandleForPersistenceIdentifier:")) {
+            uint64_t idStr = r_nsstr_retained(idBuf);
+            if (r_is_objc_ptr(idStr)) {
+                handle = r_msg2_main(mgr, "existingSceneHandleForPersistenceIdentifier:",
+                                     idStr, 0, 0, 0, 0);
+                r_msg2_main(idStr, "release", 0, 0, 0, 0);
+            }
+        }
         if (!r_is_objc_ptr(handle)) continue;
 
         char bidBuf[128] = {0};
         stagestrip_handle_bundle_id(handle, bidBuf, sizeof(bidBuf));
-        if (!bidBuf[0])
+        if (!bidBuf[0] && strncmp(idBuf, "sceneID:", 8) == 0)
             stagestrip_scene_id_bid_hint(idBuf, bidBuf, sizeof(bidBuf));
+        if (!bidBuf[0]) {
+            printf("[STAGE] picker: scene %llu has handle but no bundle id (id=%s)\n",
+                   i, idBuf[0] ? idBuf : "?");
+            continue;
+        }
         if (strcmp(bidBuf, wantedBid) != 0) continue;
 
         out->handle = handle;
@@ -1899,11 +2019,12 @@ static bool stagestrip_get_pick_for_bid(const char *bid, StripScenePick *out)
     bool launched = stagestrip_launch_suspended(bid);
     printf("[STAGE] picker: launch result=%d bid=%s\n", launched ? 1 : 0, bid ? bid : "(null)");
     // A freshly launched app may take a few seconds to create its scene,
-    // especially on iOS 27. Keep polling long enough to catch it.
-    for (int attempt = 0; attempt < 25; attempt++) {
-        usleep(160000);
+    // especially on iOS 27. Poll briefly; each scan is many RemoteCalls, so
+    // keep the count low to avoid stalling SpringBoard.
+    for (int attempt = 0; attempt < 12; attempt++) {
+        usleep(250000);
         if (stagestrip_find_live_pick_for_bid(bid, out)) return true;
-        if (attempt == 5 || attempt == 12 || attempt == 24)
+        if (attempt == 3 || attempt == 7 || attempt == 11)
             printf("[STAGE] picker: waiting for bid=%s scene attempt=%d\n",
                    bid ? bid : "(null)", attempt + 1);
     }
@@ -5516,11 +5637,6 @@ static bool stagestrip_apply_picker_selection(const char *top, const char *botto
         printf("[STAGE] picker: duplicate selection %s, skipping\n", top);
         return false;
     }
-    if (strcmp(top, gStripPickerTopBid) == 0 &&
-        strcmp(bottom, gStripPickerBottomBid) == 0) {
-        printf("[STAGE] picker: same as current top=%s bottom=%s, skipping\n", top, bottom);
-        return false;
-    }
     if (!__sync_bool_compare_and_swap(&gStripPickerApplyBusy, 0, 1)) {
         printf("[STAGE] picker: apply already busy\n");
         return false;
@@ -5533,10 +5649,12 @@ static bool stagestrip_apply_picker_selection(const char *top, const char *botto
 
     printf("[STAGE] picker: apply top=%s bottom=%s\n", top, bottom);
     stagestrip_show_transition_shield(kStripTransitionShieldAlpha);
+    stagestrip_reset_scene_manager_cache();
     bool ok = stagestrip_rebuild_selected_bids(top, bottom);
+    stagestrip_reset_scene_manager_cache();
     printf("[STAGE] picker: apply done ok=%d top=%s bottom=%s\n",
            ok ? 1 : 0, top, bottom);
-    stagestrip_hide_transition_shield_after(kStripTransitionShieldApplyHold);
+    stagestrip_hide_transition_shield_after(ok ? kStripTransitionShieldApplyHold : 0.05);
     __sync_lock_release(&gStripPickerApplyBusy);
     return ok;
 }
