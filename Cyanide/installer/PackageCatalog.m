@@ -387,7 +387,6 @@ static const NSInteger kSecAutomationBanners = SectionAutomationBanners;
                                           isNew:YES];
         floatingDock.settingsSection = kSecFloatingDock;
         floatingDock.unstableWarning = @"Uses SpringBoard's private Dock controllers in memory. If the Dock looks wrong, turn it off or respring.";
-        if (iosMajor >= 27) floatingDock.installDisabledReason = @"Not adapted to iOS 27 yet.";
 
         Package *lockedPreviews = [[Package alloc] initWithIdentifier:@"com.darksword.locked-previews"
                                            name:@"Locked App Previews"

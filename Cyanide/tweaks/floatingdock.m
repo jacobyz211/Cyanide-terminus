@@ -209,19 +209,95 @@ static bool floatingdock_patch_gate(uint64_t controllerCls,
     return true;
 }
 
+static uint64_t floatingdock_send_factory(uint64_t target, uint64_t scene)
+{
+    if (!r_is_objc_ptr(target) || !r_is_objc_ptr(scene)) return 0;
+    static const char *const kFactories[] = {
+        "createFloatingDockControllerIfSupportedForWindowScene:",  // iOS 27
+        "createFloatingDockControllerForWindowScene:",             // iOS 26 and earlier
+    };
+    for (size_t i = 0; i < sizeof(kFactories) / sizeof(kFactories[0]); i++) {
+        if (!r_responds(target, kFactories[i])) continue;
+        uint64_t controller = r_msg2_main(target, kFactories[i], scene, 0, 0, 0);
+        if (r_is_objc_ptr(controller)) return controller;
+        printf("[FLOATING-DOCK] factory %s returned nil\n", kFactories[i]);
+    }
+    return 0;
+}
+
+// iOS 27 renamed the factory and changed the initializer to
+// initWithWindowScene:homeScreenContextProvider:applicationController:.
+// If SpringBoard's own factory still refuses the iPhone, build the controller
+// with the same initializer and registration calls the factory uses.
+static uint64_t floatingdock_direct_create_controller(uint64_t homeScreenController, uint64_t scene)
+{
+    uint64_t controllerCls = r_class("SBFloatingDockController");
+    if (!r_is_objc_ptr(controllerCls) || !r_is_objc_ptr(homeScreenController) ||
+        !r_is_objc_ptr(scene) || !r_responds(controllerCls, "alloc")) {
+        return 0;
+    }
+
+    uint64_t allocated = r_msg2_main(controllerCls, "alloc", 0, 0, 0, 0);
+    if (!r_is_objc_ptr(allocated)) return 0;
+
+    uint64_t controller = 0;
+    if (r_responds(allocated, "initWithWindowScene:homeScreenContextProvider:applicationController:")) {
+        uint64_t appControllerCls = r_class("SBApplicationController");
+        uint64_t appController = r_is_objc_ptr(appControllerCls) &&
+            r_responds(appControllerCls, "sharedInstance")
+            ? r_msg2_main(appControllerCls, "sharedInstance", 0, 0, 0, 0) : 0;
+        printf("[FLOATING-DOCK] direct iOS 27 init applicationController=0x%llx\n", appController);
+        controller = r_msg2_main(allocated,
+            "initWithWindowScene:homeScreenContextProvider:applicationController:",
+            scene, homeScreenController, appController, 0);
+    } else if (r_responds(allocated, "initWithWindowScene:homeScreenContextProvider:")) {
+        controller = r_msg2_main(allocated,
+            "initWithWindowScene:homeScreenContextProvider:",
+            scene, homeScreenController, 0, 0);
+    } else {
+        printf("[FLOATING-DOCK] SBFloatingDockController initializer is unavailable\n");
+        return 0;
+    }
+    if (!r_is_objc_ptr(controller)) {
+        printf("[FLOATING-DOCK] SBFloatingDockController initializer returned nil\n");
+        return 0;
+    }
+
+    if (r_responds(homeScreenController, "_configureFloatingDockController:forWindowScene:")) {
+        r_msg2_main(homeScreenController,
+                    "_configureFloatingDockController:forWindowScene:",
+                    controller, scene, 0, 0);
+    } else if (r_responds(controller, "registerForWindowScene:")) {
+        r_msg2_main(controller, "registerForWindowScene:", scene, 0, 0, 0);
+    }
+    if (r_responds(homeScreenController, "updateHomeScreenTraitOverridesForWindowScene:")) {
+        r_msg2_main(homeScreenController,
+                    "updateHomeScreenTraitOverridesForWindowScene:", scene, 0, 0, 0);
+    }
+    uint64_t extraControllers = r_responds(homeScreenController,
+                                          "additionalFloatingDockControllers")
+        ? r_msg2(homeScreenController, "additionalFloatingDockControllers", 0, 0, 0, 0) : 0;
+    if (r_is_objc_ptr(extraControllers) && r_responds(extraControllers, "addObject:")) {
+        r_msg2_main(extraControllers, "addObject:", controller, 0, 0, 0);
+    }
+    printf("[FLOATING-DOCK] direct controller=0x%llx\n", controller);
+    return controller;
+}
+
 static uint64_t floatingdock_create_controller(uint64_t iconController, uint64_t scene)
 {
-    if (r_responds(iconController, "createFloatingDockControllerForWindowScene:")) {
-        return r_msg2_main(iconController, "createFloatingDockControllerForWindowScene:", scene, 0, 0, 0);
-    }
+    uint64_t controller = floatingdock_send_factory(iconController, scene);
+    if (r_is_objc_ptr(controller)) return controller;
 
     if (!r_responds(scene, "homeScreenController")) return 0;
     uint64_t homeScreenController = r_msg2(scene, "homeScreenController", 0, 0, 0, 0);
-    if (!r_is_objc_ptr(homeScreenController) ||
-        !r_responds(homeScreenController, "createFloatingDockControllerForWindowScene:")) {
-        return 0;
-    }
-    return r_msg2_main(homeScreenController, "createFloatingDockControllerForWindowScene:", scene, 0, 0, 0);
+    if (!r_is_objc_ptr(homeScreenController)) return 0;
+
+    controller = floatingdock_send_factory(homeScreenController, scene);
+    if (r_is_objc_ptr(controller)) return controller;
+
+    printf("[FLOATING-DOCK] SpringBoard factory returned no controller; trying direct construction\n");
+    return floatingdock_direct_create_controller(homeScreenController, scene);
 }
 
 static uint64_t floatingdock_view_controller(uint64_t controller)
@@ -572,13 +648,6 @@ bool floatingdock_apply_in_session(void)
         log_user("[FLOATING-DOCK] The iPad Dock is still active in SpringBoard.\n");
         return true;
     }
-    // iOS 27's factory checks for iPad hardware itself, so opening the class
-    // gates below would patch SpringBoard and still get no Dock.
-    if (NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27) {
-        log_user("[FLOATING-DOCK] iPad Dock isn't adapted to iOS 27 yet. Nothing changed.\n");
-        return false;
-    }
-
     uint64_t controllerCls = r_class("SBFloatingDockController");
     uint64_t coverSheetCls = r_class("SBCoverSheetPrimarySlidingViewController");
     uint64_t workspaceCls = r_class("SBMainWorkspace");

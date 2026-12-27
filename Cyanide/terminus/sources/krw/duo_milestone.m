@@ -10576,18 +10576,6 @@ static BOOL RCDuoGeneralSessionLoop(
         return NO;
     }
 
-    BOOL workerReadSession = NO;
-    if (gRCDuoWorkerIO && gRCDuoWorkerIO->fd >= 0) {
-        NSError *readSessionError = nil;
-        workerReadSession = RCDuoWorkerIOReadSessionBegin(gRCDuoWorkerIO,
-                                                          &readSessionError);
-        if (!workerReadSession) {
-            RCLog(logger,
-                  @"RC DUO GENERAL_READ_SESSION begun=0 error=%@",
-                  readSessionError.localizedDescription ?: @"unknown");
-        }
-    }
-
     pthread_mutex_lock(&gRCDuoGeneral.mutex);
     gRCDuoGeneral.targetPID = targetPID;
     gRCDuoGeneral.ready = YES;
@@ -10637,6 +10625,23 @@ static BOOL RCDuoGeneralSessionLoop(
         gRCDuoGeneral.commandDone = NO;
         pthread_mutex_unlock(&gRCDuoGeneral.mutex);
 
+        // Hold the worker's bulk read session only while this command runs.
+        // While it is open the kernel's global host_statistics64 cache is
+        // frozen and redirected; keeping it open while the general session
+        // idles corrupts system memory reporting for every process (lag,
+        // freeze, panic). Exact reads/writes cover commands without it.
+        BOOL commandReadSession = NO;
+        if (gRCDuoWorkerIO && gRCDuoWorkerIO->fd >= 0) {
+            NSError *readSessionError = nil;
+            commandReadSession = RCDuoWorkerIOReadSessionBegin(
+                gRCDuoWorkerIO, &readSessionError);
+            if (!commandReadSession) {
+                RCLog(logger,
+                      @"RC DUO GENERAL_READ_SESSION begun=0 error=%@",
+                      readSessionError.localizedDescription ?: @"unknown");
+            }
+        }
+
         BOOL ok = NO;
         NSError *commandError = nil;
         uint64_t result = 0;
@@ -10680,6 +10685,10 @@ static BOOL RCDuoGeneralSessionLoop(
                 break;
         }
 
+        if (commandReadSession) {
+            RCDuoWorkerIOReadSessionEnd(gRCDuoWorkerIO, NULL);
+        }
+
         pthread_mutex_lock(&gRCDuoGeneral.mutex);
         gRCDuoGeneral.commandOK = ok;
         gRCDuoGeneral.result = result;
@@ -10691,10 +10700,6 @@ static BOOL RCDuoGeneralSessionLoop(
         gRCDuoGeneral.commandDone = YES;
         pthread_cond_broadcast(&gRCDuoGeneral.cond);
         pthread_mutex_unlock(&gRCDuoGeneral.mutex);
-    }
-
-    if (workerReadSession) {
-        RCDuoWorkerIOReadSessionEnd(gRCDuoWorkerIO, NULL);
     }
 
     pthread_mutex_lock(&gRCDuoGeneral.mutex);
