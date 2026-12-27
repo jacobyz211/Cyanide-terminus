@@ -5,13 +5,18 @@ on:
     branches:
       - iphone16-1-24a446
   workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner label (macos-26 or macos-15)
+        required: false
+        default: macos-26
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: macos-26
+    runs-on: ${{ inputs.runner || 'macos-26' }}
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -19,8 +24,18 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Show Xcode and SDK
+      - name: Select Xcode 26 or newer
         run: |
+          set -euo pipefail
+          if ! xcodebuild -version | grep -q 'Xcode 2[6-9]'; then
+            for candidate in /Applications/Xcode_26.6.app /Applications/Xcode_26.5.app \
+                             /Applications/Xcode_26.4.1.app /Applications/Xcode_26.3.app; do
+              if [ -d "$candidate" ]; then
+                sudo xcode-select -s "$candidate"
+                break
+              fi
+            done
+          fi
           xcode-select -p
           xcodebuild -version
           xcrun --sdk iphoneos --show-sdk-path
@@ -53,7 +68,7 @@ jobs:
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Cyanide-iphone16-1-24a446-unsigned-ipa
+          name: Cyanide-iphone16-1-24a446-unsigned-ipa-${{ inputs.runner || 'macos-26' }}
           path: build/Cyanide-*.ipa
           if-no-files-found: error
           retention-days: 14
