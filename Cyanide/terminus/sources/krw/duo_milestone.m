@@ -18,6 +18,7 @@
 #import <sys/proc.h>
 #import <sys/sysctl.h>
 #import <sys/ucontext.h>
+#import <time.h>
 #import <unistd.h>
 
 /* Deprecated from the public SDK, but still exported by libSystem on the
@@ -10595,6 +10596,14 @@ static BOOL RCDuoGeneralSessionLoop(
           @"RC DUO GENERAL_READY pid=%d gadget=0x%016llx arg=x%u",
           (int)targetPID, gadget, (unsigned)gadgetArg);
 
+    // Keep the worker bulk read session open across a burst of commands,
+    // but close it after a short idle timeout. While it is open the kernel's
+    // global host_statistics64 cache is frozen and redirected; keeping it open
+    // while Cyanide sits idle corrupts system memory reporting (lag, freeze,
+    // panic). Opening and closing it for every single command is too slow:
+    // each begin costs seconds and a tweak sends many commands.
+    BOOL readSessionOpen = NO;
+    const uint64_t kReadSessionIdleNs = UINT64_C(500) * 1000 * 1000;
     for (;;) {
         RCDuoGeneralCommandKind kind = RCDuoGeneralCommandNone;
         char name[256] = {0};
@@ -10606,13 +10615,41 @@ static BOOL RCDuoGeneralSessionLoop(
 
         pthread_mutex_lock(&gRCDuoGeneral.mutex);
         while (!gRCDuoGeneral.commandPending && !gRCDuoGeneral.stop) {
-            pthread_cond_wait(&gRCDuoGeneral.cond, &gRCDuoGeneral.mutex);
+            if (!readSessionOpen) {
+                pthread_cond_wait(&gRCDuoGeneral.cond, &gRCDuoGeneral.mutex);
+                continue;
+            }
+            struct timespec deadline;
+            clock_gettime(CLOCK_REALTIME, &deadline);
+            deadline.tv_nsec += (long)(kReadSessionIdleNs % 1000000000ULL);
+            deadline.tv_sec += (time_t)(kReadSessionIdleNs / 1000000000ULL);
+            if (deadline.tv_nsec >= 1000000000L) {
+                deadline.tv_sec += 1;
+                deadline.tv_nsec -= 1000000000L;
+            }
+            int waitStatus = pthread_cond_timedwait(&gRCDuoGeneral.cond,
+                                                    &gRCDuoGeneral.mutex,
+                                                    &deadline);
+            if (waitStatus == ETIMEDOUT &&
+                !gRCDuoGeneral.commandPending && !gRCDuoGeneral.stop) {
+                break;
+            }
         }
         if (gRCDuoGeneral.stop) {
             gRCDuoGeneral.commandPending = NO;
             pthread_cond_broadcast(&gRCDuoGeneral.cond);
             pthread_mutex_unlock(&gRCDuoGeneral.mutex);
             break;
+        }
+        if (!gRCDuoGeneral.commandPending) {
+            // Idle timeout: close the worker read session so it is not left
+            // open while Cyanide has no active remote-call burst.
+            pthread_mutex_unlock(&gRCDuoGeneral.mutex);
+            if (readSessionOpen && gRCDuoWorkerIO) {
+                RCDuoWorkerIOReadSessionEnd(gRCDuoWorkerIO, NULL);
+                readSessionOpen = NO;
+            }
+            continue;
         }
         kind = gRCDuoGeneral.commandKind;
         memcpy(name, gRCDuoGeneral.name, sizeof(name));
@@ -10625,17 +10662,11 @@ static BOOL RCDuoGeneralSessionLoop(
         gRCDuoGeneral.commandDone = NO;
         pthread_mutex_unlock(&gRCDuoGeneral.mutex);
 
-        // Hold the worker's bulk read session only while this command runs.
-        // While it is open the kernel's global host_statistics64 cache is
-        // frozen and redirected; keeping it open while the general session
-        // idles corrupts system memory reporting for every process (lag,
-        // freeze, panic). Exact reads/writes cover commands without it.
-        BOOL commandReadSession = NO;
-        if (gRCDuoWorkerIO && gRCDuoWorkerIO->fd >= 0) {
+        if (!readSessionOpen && gRCDuoWorkerIO && gRCDuoWorkerIO->fd >= 0) {
             NSError *readSessionError = nil;
-            commandReadSession = RCDuoWorkerIOReadSessionBegin(
+            readSessionOpen = RCDuoWorkerIOReadSessionBegin(
                 gRCDuoWorkerIO, &readSessionError);
-            if (!commandReadSession) {
+            if (!readSessionOpen) {
                 RCLog(logger,
                       @"RC DUO GENERAL_READ_SESSION begun=0 error=%@",
                       readSessionError.localizedDescription ?: @"unknown");
@@ -10685,10 +10716,6 @@ static BOOL RCDuoGeneralSessionLoop(
                 break;
         }
 
-        if (commandReadSession) {
-            RCDuoWorkerIOReadSessionEnd(gRCDuoWorkerIO, NULL);
-        }
-
         pthread_mutex_lock(&gRCDuoGeneral.mutex);
         gRCDuoGeneral.commandOK = ok;
         gRCDuoGeneral.result = result;
@@ -10702,6 +10729,10 @@ static BOOL RCDuoGeneralSessionLoop(
         pthread_mutex_unlock(&gRCDuoGeneral.mutex);
     }
 
+    if (readSessionOpen && gRCDuoWorkerIO) {
+        RCDuoWorkerIOReadSessionEnd(gRCDuoWorkerIO, NULL);
+        readSessionOpen = NO;
+    }
     pthread_mutex_lock(&gRCDuoGeneral.mutex);
     gRCDuoGeneral.ready = NO;
     gRCDuoGeneral.active = NO;
