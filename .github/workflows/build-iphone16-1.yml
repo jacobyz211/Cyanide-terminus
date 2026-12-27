@@ -7,16 +7,16 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: Runner label (macos-26 or macos-15)
+        description: Runner label (macos-26-intel, macos-15-intel, macos-26 or macos-15)
         required: false
-        default: macos-26
+        default: macos-26-intel
 
 permissions:
   contents: read
 
 jobs:
   build:
-    runs-on: ${{ inputs.runner || 'macos-26' }}
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 60
     steps:
       - name: Checkout
@@ -68,7 +68,7 @@ jobs:
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Cyanide-iphone16-1-24a446-unsigned-ipa-${{ inputs.runner || 'macos-26' }}
+          name: Cyanide-iphone16-1-24a446-unsigned-ipa-${{ inputs.runner || 'macos-26-intel' }}
           path: build/Cyanide-*.ipa
           if-no-files-found: error
           retention-days: 14
