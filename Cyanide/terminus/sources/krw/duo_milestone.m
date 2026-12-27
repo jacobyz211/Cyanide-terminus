@@ -7696,6 +7696,77 @@ static kern_return_t RCClearThreadHandlerThroughTask(
     return result;
 }
 
+// Clear the exception action that the TRO dance installed on SpringBoard's
+// target thread.  The initial thread_set_exception_ports call may rotate the
+// threads_ro allocation, so re-read the live pointer first and let XNU clear
+// the masks through the same TRO path with a null exception port.  The target
+// must still be parked in our exception handler while this runs.  On success,
+// the caller can release the receive right and must not quarantine the boot.
+static BOOL RCDuoClearInstalledHandler(
+    uint64_t selfTask, uint64_t targetTask,
+    uint64_t targetThread, uint32_t targetCtid,
+    mach_port_t dummyThreadMach, uint64_t dummyThread, uint64_t dummyTro,
+    exception_mask_t masks, krw_log_block_t logger, NSError **error) {
+    const KRWDuoRemoteCallOffsets *o = &kKRWDuoRemoteCallOffsetsCurrent;
+    NSError *clearError = nil;
+    uint64_t currentTro = 0;
+    BOOL readOK = NO, readEnded = NO;
+    if (!RCReadSessionBegin(&clearError, @"handler clear current tro")) {
+        if (error) *error = clearError;
+        return NO;
+    }
+    readOK = RCReadPointer(targetThread + o->thread_t_tro, &currentTro,
+                           &clearError, @"handler clear current thread_ro");
+    NSError *endError = nil;
+    readEnded = RCReadSessionEnd(&endError, @"handler clear current tro");
+    if (!readOK || !readEnded) {
+        if (error) *error = clearError ?: endError ?: RCError(170,
+            @"handler clear could not read current thread_ro");
+        return NO;
+    }
+    BOOL clearActions = NO, clearDummySafe = YES, clearHelperReleased = NO;
+    BOOL passed = RCSetExceptionPortWithTRODance(
+        selfTask, targetTask, targetThread, currentTro, targetCtid,
+        dummyThreadMach, dummyThread, dummyTro, masks, MACH_PORT_NULL,
+        EXCEPTION_STATE | MACH_EXCEPTION_CODES, ARM_THREAD_STATE64, NULL,
+        &clearActions, &clearDummySafe, &clearHelperReleased,
+        logger, &clearError);
+    if (!passed || !clearDummySafe) {
+        if (error) *error = clearError ?: RCError(171,
+            @"handler clear TRO dance did not complete safely");
+        return NO;
+    }
+    uint64_t finalTro = 0, actions = 0;
+    if (!RCReadSessionBegin(&clearError, @"handler clear verify")) {
+        if (error) *error = clearError;
+        return NO;
+    }
+    readOK = RCReadPointer(targetThread + o->thread_t_tro, &finalTro,
+                           &clearError, @"handler clear final thread_ro") &&
+             RCRead64(finalTro + o->thread_ro_exc_actions, &actions,
+                      &clearError, @"handler clear final exception actions");
+    endError = nil;
+    readEnded = RCReadSessionEnd(&endError, @"handler clear verify");
+    if (!readOK || !readEnded) {
+        if (error) *error = clearError ?: endError ?: RCError(172,
+            @"handler clear could not verify exception actions");
+        return NO;
+    }
+    if (actions != 0) {
+        RCLog(logger,
+              @"RC DUO CLEANUP handler_clear_verify=0 actions=0x%016llx tro=0x%016llx",
+              actions, finalTro);
+        if (error) *error = RCError(173, [NSString stringWithFormat:
+            @"target exception actions remained after clear: 0x%016llx",
+            actions]);
+        return NO;
+    }
+    RCLog(logger,
+          @"RC DUO CLEANUP handler_cleared=1 tro=0x%016llx actions=0x0",
+          finalTro);
+    return YES;
+}
+
 static BOOL RCAcquireTargetTaskPort(
     RCDuoWorkerIO *io, const _Atomic BOOL *expired, pid_t targetPID,
     const char *expectedProcessName, mach_port_t registeredPort,
@@ -10807,6 +10878,7 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay, BOOL runFiveIcon,
     BOOL firstExceptionReceived = NO, firstExceptionReplied = NO;
     BOOL returnExceptionReceived = NO, returnExceptionReplied = NO;
     BOOL targetParked = NO;
+    BOOL handlerCleared = NO;
     BOOL postTargetQuiesced = NO;
     BOOL targetNoPtrauthEnabled = NO;
     RCDuoPACSigner pacSigner;
@@ -11338,10 +11410,28 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay, BOOL runFiveIcon,
     if (!RCPrepareCrossProcessExceptionReply(
             targetThread, targetOriginalOptions, @"restore", logger,
             &operationError)) goto cleanup;
+    if (actionsMayBeInstalled) {
+        NSError *clearError = nil;
+        if (RCDuoClearInstalledHandler(
+                selfTask, targetTask, targetThread, targetCtid,
+                dummyThreadMach, dummyThread, dummyTro, masks,
+                logger, &clearError)) {
+            actionsMayBeInstalled = NO;
+            handlerCleared = YES;
+            // The terminal TRO script already quiesced the worker and closed
+            // its socket; no post-resume legacy-carrier drain is needed.
+            postTargetQuiesced = YES;
+        } else {
+            RCLog(logger,
+                  @"RC DUO CLEANUP handler_clear_failed=%@",
+                  clearError.localizedDescription ?: @"unknown");
+        }
+    }
     RCLog(logger,
-          @"RC DUO RESTORE fields=exact state=%@ handler=retained",
+          @"RC DUO RESTORE fields=exact state=%@ handler=%@",
           validReturnTrap ? @"no-ptrauth-first-exception" :
-                            @"second-exception-verbatim");
+                            @"second-exception-verbatim",
+          handlerCleared ? @"cleared" : @"retained");
     if (!RCReplyException(&returnException, &restoreState, &operationError,
                           @"SpringBoard original state")) goto cleanup;
     returnExceptionReplied = YES;
@@ -11368,7 +11458,8 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay, BOOL runFiveIcon,
     // All objects targeted by delayed models (dummy and PAC helpers included)
     // remain alive until this drain completes.  SpringBoard is already running
     // again, so an unload backlog cannot strand its oldest thread.
-    if (!RCQuiesceTransport(180000, logger, &operationError,
+    if (!handlerCleared &&
+        !RCQuiesceTransport(180000, logger, &operationError,
                             @"post-target-resume")) goto cleanup;
     postTargetQuiesced = YES;
 
@@ -11401,11 +11492,11 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay, BOOL runFiveIcon,
     }
     if (remotePID) *remotePID = observedPID;
     RCLog(logger,
-        @"RC DUO PASS function=%@ pid=%d thread=0x%016llx restore=state,fields,task-guard handler=retained replaceable_same_boot=1",
+        @"RC DUO PASS function=%@ pid=%d thread=0x%016llx restore=state,fields,task-guard handler=%@ replaceable_same_boot=1",
         runGeneralSession ? @"general-session" :
         (runMemoryProbe ? @"memory-probe" :
          (runFiveIcon ? @"five-icon" : (runOverlay ? @"remote-call" : @"getpid"))),
-        observedPID, targetThread);
+        observedPID, targetThread, handlerCleared ? @"cleared" : @"retained");
     success = YES;
 
 cleanup:

@@ -95,6 +95,8 @@ typedef struct {
 // successive applies just refresh instead of rebuilding" pattern.
 // ---------------------------------------------------------------------------
 
+static NSString *const kStripOverlayPendingKey = @"CyanideStageStripOverlayPending";
+static bool     gStripOverlayMaybeInstalled = false;
 static uint64_t gStripWindow         = 0;
 static uint64_t gStripContainer      = 0;
 static uint64_t gStripLaunchAddr     = 0;   // SBSLaunchApplicationWithIdentifier
@@ -6138,6 +6140,23 @@ bool stagestrip_control_loop_running(void)
 
 bool stagestrip_stop_in_session(void)
 {
+    // Skip all remote teardown when this app process never installed Stage
+    // (or tried to) and no earlier process left an overlay pending. Without
+    // this, every unrelated Run paid for several associated-object lookups.
+    bool pending = gStripOverlayMaybeInstalled ||
+        [NSUserDefaults.standardUserDefaults boolForKey:kStripOverlayPendingKey];
+    bool localState = r_is_objc_ptr(gStripWindow) || r_is_objc_ptr(gStripContainer) ||
+        gStripControlLoopRunning != 0;
+    for (int s = 0; s < kStripMaxFloatSlots; s++) {
+        if (r_is_objc_ptr(gStripFloatSlots[s].window) ||
+            r_is_objc_ptr(gStripFloatSlots[s].hostView)) {
+            localState = true;
+            break;
+        }
+    }
+    if (!pending && !localState) {
+        return true;
+    }
     // The teardown below clears state the loop reads and writes (live scenes,
     // float slots) and removes the SpringBoard objects it messages, so it may
     // only run once the loop has really exited. One of its remote calls can
@@ -6173,6 +6192,8 @@ bool stagestrip_stop_in_session(void)
 
     gStripWindow = 0;
     gStripContainer = 0;
+    gStripOverlayMaybeInstalled = false;
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:kStripOverlayPendingKey];
     printf("[STAGE] stop: overlay torn down\n");
     return true;
 }
@@ -6223,6 +6244,8 @@ void stagestrip_forget_remote_state(void)
 bool stagestrip_apply_in_session(int maxSlots)
 {
     gStripApplyTick++;
+    gStripOverlayMaybeInstalled = true;
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:kStripOverlayPendingKey];
     uint64_t startMS = stagestrip_now_ms();
     uint32_t oldSettleUS = r_settle_us(kStripApplySettleUS);
     if (stagestrip_should_log_tick()) {

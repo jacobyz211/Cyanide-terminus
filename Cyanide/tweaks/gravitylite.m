@@ -43,6 +43,8 @@ static uint64_t s_gravity_ptrs[8];
 static volatile int s_gravity_ptr_count = 0;
 static const uint64_t kGravityLiteOverlayTag = 0x47524156ULL; // "GRAV"
 static const double kGravityLiteSnapshotScale = 1.22;
+static NSString *const kGravityLiteOverlayPendingKey = @"CyanideGravityLiteOverlayPending";
+static bool gGravityOverlayMayExist = false;
 
 static uint64_t gl_safe_msg(uint64_t obj, const char *selName,
                             uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3)
@@ -1334,9 +1336,19 @@ bool gravitylite_stop_in_session(void)
 
     uint64_t state = gl_get_state(ctrl);
     if (!r_is_objc_ptr(state)) {
-        int orphans = gl_cleanup_gravity_overlays_in_app_windows();
-        if (orphans > 0)
-            printf("[GRAVITY] stop: removed %d orphaned overlay(s).\n", orphans);
+        // Do not walk every SpringBoard window and subview on every run when
+        // Gravity Lite was never applied. That scan made unrelated tweak runs
+        // spend ~45 seconds in remote calls. Only scan when an apply started
+        // (or an earlier app process may have left an overlay behind).
+        bool pending = gGravityOverlayMayExist ||
+            [NSUserDefaults.standardUserDefaults boolForKey:kGravityLiteOverlayPendingKey];
+        if (pending) {
+            int orphans = gl_cleanup_gravity_overlays_in_app_windows();
+            if (orphans > 0)
+                printf("[GRAVITY] stop: removed %d orphaned overlay(s).\n", orphans);
+            gGravityOverlayMayExist = false;
+            [NSUserDefaults.standardUserDefaults removeObjectForKey:kGravityLiteOverlayPendingKey];
+        }
         return true;
     }
 
@@ -1385,6 +1397,8 @@ bool gravitylite_stop_in_session(void)
     }
     gl_set_state(ctrl, 0);
     int orphans = gl_cleanup_gravity_overlays_in_app_windows();
+    gGravityOverlayMayExist = false;
+    [NSUserDefaults.standardUserDefaults removeObjectForKey:kGravityLiteOverlayPendingKey];
     if (orphans > 0)
         printf("[GRAVITY] Cleaned up %d orphaned overlay(s) and restored %d icons.\n", orphans, restoredIcons);
     else
@@ -1408,6 +1422,8 @@ bool gravitylite_apply_in_session(GravityLiteConfig config)
         return false;
     }
     (void)gravitylite_stop_in_session();
+    gGravityOverlayMayExist = true;
+    [NSUserDefaults.standardUserDefaults setBool:YES forKey:kGravityLiteOverlayPendingKey];
     __atomic_store_n(&s_gravity_ptr_count, 0, __ATOMIC_SEQ_CST);
     memset(s_gravity_ptrs, 0, sizeof(s_gravity_ptrs));
 
