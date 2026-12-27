@@ -1014,17 +1014,63 @@ static bool stagestrip_bid_is_self(const char *bid)
 // resolve a persistence identifier into a live SBApplicationSceneHandle.
 static uint64_t stagestrip_main_scene_manager(void)
 {
+    // iOS 26 and earlier: SBSceneManagerCoordinator held the main-display
+    // manager. iOS 27 removed that class and selector. SpringBoard's app
+    // delegate now has -sceneManager, and its SBWindowSceneManager also
+    // exposes -sceneManager.
     uint64_t cls = r_class("SBSceneManagerCoordinator");
-    if (!r_is_objc_ptr(cls)) {
-        printf("[STAGE] mgr: SBSceneManagerCoordinator class missing\n");
-        return 0;
+    if (r_is_objc_ptr(cls) && r_responds(cls, "mainDisplaySceneManager")) {
+        uint64_t mgr = r_msg2_main(cls, "mainDisplaySceneManager", 0, 0, 0, 0);
+        if (r_is_objc_ptr(mgr)) {
+            printf("[STAGE] mgr: SBSceneManagerCoordinator.mainDisplaySceneManager=0x%llx\n", mgr);
+            return mgr;
+        }
+        printf("[STAGE] mgr: SBSceneManagerCoordinator.mainDisplaySceneManager nil\n");
+    } else {
+        printf("[STAGE] mgr: SBSceneManagerCoordinator unavailable\n");
     }
-    uint64_t mgr = r_msg2_main(cls, "mainDisplaySceneManager", 0, 0, 0, 0);
-    if (!r_is_objc_ptr(mgr)) {
-        printf("[STAGE] mgr: mainDisplaySceneManager nil\n");
-        return 0;
+
+    uint64_t UIApplication = r_class("UIApplication");
+    uint64_t app = r_is_objc_ptr(UIApplication) && r_responds(UIApplication, "sharedApplication")
+        ? r_msg2_main(UIApplication, "sharedApplication", 0, 0, 0, 0) : 0;
+    uint64_t delegate = r_is_objc_ptr(app) && r_responds(app, "delegate")
+        ? r_msg2_main(app, "delegate", 0, 0, 0, 0) : 0;
+    if (r_is_objc_ptr(delegate) && r_responds(delegate, "sceneManager")) {
+        uint64_t mgr = r_msg2_main(delegate, "sceneManager", 0, 0, 0, 0);
+        if (r_is_objc_ptr(mgr)) {
+            printf("[STAGE] mgr: appDelegate.sceneManager=0x%llx delegate=0x%llx\n", mgr, delegate);
+            return mgr;
+        }
+        printf("[STAGE] mgr: appDelegate.sceneManager nil delegate=0x%llx\n", delegate);
     }
-    return mgr;
+    uint64_t windowSceneManager = r_is_objc_ptr(delegate) && r_responds(delegate, "windowSceneManager")
+        ? r_msg2_main(delegate, "windowSceneManager", 0, 0, 0, 0) : 0;
+    if (r_is_objc_ptr(windowSceneManager) && r_responds(windowSceneManager, "sceneManager")) {
+        uint64_t mgr = r_msg2_main(windowSceneManager, "sceneManager", 0, 0, 0, 0);
+        if (r_is_objc_ptr(mgr)) {
+            printf("[STAGE] mgr: delegate.windowSceneManager.sceneManager=0x%llx wsm=0x%llx\n",
+                   mgr, windowSceneManager);
+            return mgr;
+        }
+        printf("[STAGE] mgr: delegate.windowSceneManager.sceneManager nil wsm=0x%llx\n",
+               windowSceneManager);
+    }
+
+    // Last resort: SBMainWorkspace may expose the same manager on some builds.
+    uint64_t workspaceCls = r_class("SBMainWorkspace");
+    uint64_t workspace = r_is_objc_ptr(workspaceCls) && r_responds(workspaceCls, "sharedInstance")
+        ? r_msg2_main(workspaceCls, "sharedInstance", 0, 0, 0, 0) : 0;
+    if (r_is_objc_ptr(workspace) && r_responds(workspace, "sceneManager")) {
+        uint64_t mgr = r_msg2_main(workspace, "sceneManager", 0, 0, 0, 0);
+        if (r_is_objc_ptr(mgr)) {
+            printf("[STAGE] mgr: workspace.sceneManager=0x%llx\n", mgr);
+            return mgr;
+        }
+    }
+
+    printf("[STAGE] mgr: no SBSceneManager found (app=0x%llx delegate=0x%llx wsm=0x%llx workspace=0x%llx)\n",
+           app, delegate, windowSceneManager, workspace);
+    return 0;
 }
 
 // iOS 26 SpringBoard has a first-party "always live rendering" path used by
@@ -1795,15 +1841,21 @@ static bool stagestrip_find_live_pick_for_bid(const char *wantedBid, StripSceneP
     uint64_t mgr = stagestrip_main_scene_manager();
     if (!r_is_objc_ptr(mgr) || !r_responds(mgr, "allScenes") ||
         !r_responds(mgr, "existingSceneHandleForScene:")) {
+        printf("[STAGE] picker: scene manager unavailable for bid=%s\n", wantedBid);
         return false;
     }
     uint64_t scenesSet = r_msg2_main(mgr, "allScenes", 0, 0, 0, 0);
     uint64_t arr = r_is_objc_ptr(scenesSet)
         ? r_msg2_main(scenesSet, "allObjects", 0, 0, 0, 0) : 0;
-    if (!r_is_objc_ptr(arr)) return false;
+    if (!r_is_objc_ptr(arr)) {
+        printf("[STAGE] picker: allScenes returned no array for bid=%s\n", wantedBid);
+        return false;
+    }
 
     uint64_t cnt = r_msg2_main(arr, "count", 0, 0, 0, 0);
-    if (cnt == 0 || cnt > 96) return false;
+    printf("[STAGE] picker: scanning %llu scene(s) for bid=%s\n", cnt, wantedBid);
+    if (cnt == 0) return false;
+    if (cnt > 512) cnt = 512;
 
     for (uint64_t i = 0; i < cnt; i++) {
         uint64_t scene = r_msg2_main(arr, "objectAtIndex:", i, 0, 0, 0);
@@ -1835,6 +1887,7 @@ static bool stagestrip_find_live_pick_for_bid(const char *wantedBid, StripSceneP
         return true;
     }
 
+    printf("[STAGE] picker: bid=%s not found among %llu scene(s)\n", wantedBid, cnt);
     return false;
 }
 
@@ -1843,10 +1896,16 @@ static bool stagestrip_get_pick_for_bid(const char *bid, StripScenePick *out)
     if (stagestrip_find_live_pick_for_bid(bid, out)) return true;
 
     printf("[STAGE] picker: launch selected bid=%s\n", bid ? bid : "(null)");
-    stagestrip_launch_suspended(bid);
-    for (int attempt = 0; attempt < 6; attempt++) {
-        usleep(120000);
+    bool launched = stagestrip_launch_suspended(bid);
+    printf("[STAGE] picker: launch result=%d bid=%s\n", launched ? 1 : 0, bid ? bid : "(null)");
+    // A freshly launched app may take a few seconds to create its scene,
+    // especially on iOS 27. Keep polling long enough to catch it.
+    for (int attempt = 0; attempt < 25; attempt++) {
+        usleep(160000);
         if (stagestrip_find_live_pick_for_bid(bid, out)) return true;
+        if (attempt == 5 || attempt == 12 || attempt == 24)
+            printf("[STAGE] picker: waiting for bid=%s scene attempt=%d\n",
+                   bid ? bid : "(null)", attempt + 1);
     }
     printf("[STAGE] picker: failed to resolve selected bid=%s\n", bid ? bid : "(null)");
     return false;

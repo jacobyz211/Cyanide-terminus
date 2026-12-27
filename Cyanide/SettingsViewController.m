@@ -9731,17 +9731,6 @@ void settings_register_defaults(void)
         [defaults synchronize];
         printf("[SETTINGS] SpringBoard Tools turned off (not adapted to iOS 27 yet)\n");
     }
-    // One-time on iOS 27: Dynamic Stage Lite cannot host launched apps there
-    // and can destabilize SpringBoard, so stop auto-running a persisted "on".
-    static NSString * const kSettingsStageStripOffIOS27Migration =
-        @"cyanide.stagestrip.offIOS27.v1";
-    if (NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 &&
-        ![defaults boolForKey:kSettingsStageStripOffIOS27Migration]) {
-        [defaults setBool:NO forKey:kSettingsStageStripEnabled];
-        [defaults setBool:YES forKey:kSettingsStageStripOffIOS27Migration];
-        [defaults synchronize];
-        printf("[SETTINGS] Dynamic Stage Lite turned off (not supported on iOS 27 yet)\n");
-    }
     // One-time: the single "Dock extra horizontal" padding became separate
     // left/right sliders. Seed both new keys from any persisted old value so an
     // existing symmetric setting carries over. One-shot flag, so later per-side
@@ -10805,18 +10794,6 @@ static void settings_run_actions_internal(BOOL pendingOnly, NSSet<NSString *> *r
                         if (!ok) [runWarnings addObject:@"FastLockX Lite"];
                     }
 
-                    if (runStageStrip && settings_current_ios_major() >= 27) {
-                        // iOS 27 changed SpringBoard's scene/launch path. The
-                        // picker installs, but tapping a tile only dims the
-                        // screen and the control loop can destabilize
-                        // SpringBoard, so refuse to install it there.
-                        settings_progress(&step, total, "Installing Dynamic Stage Lite");
-                        printf("[SETTINGS] Dynamic Stage Lite skipped: unsupported on iOS 27\n");
-                        log_user("[COMPAT] Dynamic Stage Lite is not supported on iOS 27 yet. Skipped to protect SpringBoard.\n");
-                        settings_mark_tweak_applied(kSettingsStageStripEnabled, NO);
-                        [runWarnings addObject:@"Dynamic Stage Lite (not supported on iOS 27)"];
-                        if (runStageStrip) runStageStrip = NO;
-                    }
                     if (runStageStrip) {
                         settings_progress(&step, total, "Installing Dynamic Stage Lite");
                         BOOL skipStageDeferredLibrary = settings_fastlockx_lite_install_allowed() &&

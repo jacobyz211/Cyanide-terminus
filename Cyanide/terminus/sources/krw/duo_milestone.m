@@ -11251,7 +11251,10 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay, BOOL runFiveIcon,
     RCLog(logger, @"RC DUO INJECT ast=0x%x code=0x%016llx state=issued",
           RCASTGuard, guardCode);
 
-    if (!RCWaitException(exceptionPort, &firstException, 10000,
+    // Give SpringBoard's oldest thread more time to wake from an idle
+    // runloop and consume AST_GUARD. On iOS 27 the thread can sleep for more
+    // than 10s while the device is sitting on the Cyanide screen.
+    if (!RCWaitException(exceptionPort, &firstException, 25000,
                          &operationError, @"SpringBoard EXC_GUARD")) {
         goto cleanup;
     }

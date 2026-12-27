@@ -278,7 +278,7 @@ static const NSInteger kSecAutomationBanners = SectionAutomationBanners;
                                            kind:PackageInstallKindToggle
                                      enabledKey:kSettingsStageStripEnabled
                                           isNew:NO];
-        stageStrip.unstableWarning = @"Not supported on iOS 27: the picker installs, but tapping an app tile does not launch it and the control loop can respring SpringBoard. Disabled on iOS 27 to protect SpringBoard. On earlier iOS it is Beta / unstable: First Run takes 1-2 minutes because the picker enumerates every installed app and builds a tile per app. Re-Runs are fast. Touch routing into hosted windows isn't wired yet.";
+        stageStrip.unstableWarning = @"Beta / unstable: First Run takes 1-2 minutes because the picker enumerates every installed app and builds a tile per app. Re-Runs are fast. Touch routing into hosted windows isn't wired yet. On iOS 27 the app-launch path was updated; if windows stay empty, send the [STAGE] log lines.";
 #endif
 
         Package *locationSim = [[Package alloc] initWithIdentifier:@"com.darksword.locationsim"

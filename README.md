@@ -15,7 +15,7 @@
 
 > **Terminus status (iOS 27 is early beta — expect breakage):** on the iPhone 17 Pro Max (27.0.1) the full chain runs end to end: it acquires kernel read/write, opens the SpringBoard channel, and applies tweaks. On the A13 rows (iPhone 11 / 11 Pro / SE 2, 27.2.1) the primitive's profile is validated and Cyanide reaches kernel read/write and opens the SpringBoard channel, but the in-memory RemoteCall arm into SpringBoard fails, so no tweak runs there yet. Frameworks were checked against both 27.0.1 (`24A446`) and 27.2.1 (`24B156`); the gap on A13 is the SpringBoard injection layer, not iOS version compatibility.
 
-### iPhone 15 Pro fork build (2.0.4)
+### iPhone 15 Pro fork build (2.0.5)
 
 This fork carries the iPhone16,1 / 24A446 profile in both the Terminus target
 table and Cyanide's admission list. The unsigned IPA is built by the
@@ -23,23 +23,22 @@ table and Cyanide's admission list. The unsigned IPA is built by the
 workflow on a `macos-26-intel` runner (the arm64 macOS runner labels stay queued
 on this account). Download the artifact from the latest green run on `main`,
 sideload it with Feather/Sideloadly/AltStore, and make sure the installed app
-reports **2.0.4**. The unsupported screen now prints the detected machine,
+reports **2.0.5**. The unsupported screen now prints the detected machine,
 build, offset-table and profile admission so a stale IPA or a different
 device/build is immediately visible. This UI port is still experimental; the
 underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
 
-**2.0.4:** Clear SpringBoard's temporary exception action when the Duo
-session stops, so the next Run does not need a reboot and force-quitting the
-app no longer resprings the phone. Gravity Lite no longer scans every
-SpringBoard window on unrelated runs (the main cause of the 30-60 s stall).
-iPad Dock now finds the active SBWindowScene through the SpringBoard app
-delegate / window-scene manager / connectedScenes instead of the removed
-`mainWorkspace.mainWindowScene`. Dynamic Stage Lite is disabled on iOS 27
-because its app-launch path does not work there and can destabilize
-SpringBoard. The in-app Respring button now benefits from the clean Duo
-handler teardown.
+**2.0.5:** Dynamic Stage Lite is enabled again on iOS 27. SpringBoard no longer
+has `SBSceneManagerCoordinator mainDisplaySceneManager`; Stage now gets the
+scene manager from the SpringBoard app delegate's `sceneManager` (falling back
+to `windowSceneManager.sceneManager`), so selected apps can be resolved and
+hosted. Stage also waits up to 4 s for a newly launched app's scene and logs
+`[STAGE]` scene-manager/scan/launch details. The Duo first EXC_GUARD wait is
+now 25 s so an idle SpringBoard main thread can wake before the session is
+failed. Keeps the 2.0.4 fixes (clean handler teardown, faster runs, iPad Dock
+scene lookup, in-app Respring).
 
 **iOS 15 and 16 are out of scope by choice, not by limitation.** Every device on
 those versions is jailbreakable with
