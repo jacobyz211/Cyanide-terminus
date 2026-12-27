@@ -199,6 +199,9 @@ static bool r_selector_is_pure_query(const char *selName)
         "windows",
         "isKindOfClass:",
         "respondsToSelector:",
+        "tag",
+        "isHidden",
+        "alpha",
         "isDock",
         // Property getters on SBIconListView / SBIconListModel. These are the
         // hottest selectors in the SBC arrange path -- every page_model_at() is
