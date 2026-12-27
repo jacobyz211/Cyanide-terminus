@@ -3566,6 +3566,25 @@ static void KSLideLogToContext(void *opaque, const char *message) {
         // of the stable HOST_VM_INFO64 snapshot, rather than relying on an
         // unobservable write into the forged context.
         uint32_t gateCount = Read32(relayBefore, 0x70);
+        if (gateCount > 0x100 && !_readPrimeOnly) {
+            // The cached HOST_VM_INFO64 word at +0x70 is a live counter on
+            // some devices (for example swapins), not guaranteed zero. Clear
+            // it through the zero carrier so the H11 admission gate stays
+            // bounded, then sample the frozen snapshot again.
+            NSError *gateError = nil;
+            BOOL gateCleared = [self zero64AtAddress:relay + 0x70
+                                               error:&gateError];
+            NSData *gateSnapshot = gateCleared
+                ? HostVMInfo64Copy(1, &hostReturn, &hostCount) : nil;
+            if (gateSnapshot) {
+                gateCount = Read32(gateSnapshot, 0x70);
+            } else {
+                [self emit:[NSString stringWithFormat:
+                    @"H12_COUNT gate clear failed: %@",
+                    gateCleared ? @"snapshot refresh failed"
+                                : (gateError.localizedDescription ?: @"unknown")]];
+            }
+        }
         [self emit:[NSString stringWithFormat:
             @"H12_COUNT relay=%@ aux=%@ count=0x%08x accepted=%d",
             Hex64(relay), Hex64(relay + 0x28), gateCount,
@@ -3576,7 +3595,7 @@ static void KSLideLogToContext(void *opaque, const char *message) {
                 [self zero64AtAddress:control + 8 error:&ignored];
                 [self zero64AtAddress:control error:&ignored];
             }
-            return [self fail:@"H11 read-gate count exceeds 0x100"
+            return [self fail:@"H11 read-gate count exceeds 0x100 after clear"
                              code:37 error:error];
         }
     }

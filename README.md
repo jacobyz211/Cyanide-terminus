@@ -15,7 +15,7 @@
 
 > **Terminus status (iOS 27 is early beta — expect breakage):** on the iPhone 17 Pro Max (27.0.1) the full chain runs end to end: it acquires kernel read/write, opens the SpringBoard channel, and applies tweaks. On the A13 rows (iPhone 11 / 11 Pro / SE 2, 27.2.1) the primitive's profile is validated and Cyanide reaches kernel read/write and opens the SpringBoard channel, but the in-memory RemoteCall arm into SpringBoard fails, so no tweak runs there yet. Frameworks were checked against both 27.0.1 (`24A446`) and 27.2.1 (`24B156`); the gap on A13 is the SpringBoard injection layer, not iOS version compatibility.
 
-### iPhone 15 Pro fork build (2.0.8)
+### iPhone 15 Pro fork build (2.0.9)
 
 This fork carries the iPhone16,1 / 24A446 profile in both the Terminus target
 table and Cyanide's admission list. The unsigned IPA is built by the
@@ -29,6 +29,12 @@ device/build is immediately visible. This UI port is still experimental; the
 underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
+
+**2.0.9:** Fixes the H12/H11 read-gate check for iPhone 11 / 11 Pro / SE2
+(`iPhone12,1`, `iPhone12,3`, `iPhone12,8`): the cached HOST_VM_INFO64 word at
++0x70 is a live counter (swapins) on busy devices, so when it exceeds 0x100 the
+primitive now clears it with the zero carrier before the gate check instead of
+failing. Also fixes the 2.0.8 offsets.m compile error.
 
 **2.0.8:** iOS 27 support is now fully data-driven from lara-f2's signed
 profiles. A generated table (`Cyanide/terminus/sources/krw/ios27_generated.h`,
