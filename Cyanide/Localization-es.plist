@@ -551,8 +551,6 @@
 		<string>La clave ya existe</string>
 		<key>Language</key>
 		<string>Idioma</string>
-		<key>Licenses</key>
-		<string>Licencias</string>
 		<key>Language changed</key>
 		<string>Idioma cambiado</string>
 		<key>Lara</key>
@@ -627,8 +625,6 @@
 		<string>No se encontró un contenedor para esta app.</string>
 		<key>Not a regular file.</key>
 		<string>No es un archivo normal.</string>
-		<key>Not yet available</key>
-		<string>Aún no disponible</string>
 		<key>Not Now</key>
 		<string>Ahora no</string>
 		<key>Not Saved</key>
@@ -987,8 +983,6 @@
 		<string>Boca abajo</string>
 		<key>Use Original</key>
 		<string>Usar el original</string>
-		<key>Use the tweak packages for now</key>
-		<string>Usa por ahora los paquetes de tweaks</string>
 		<key>Use watchOS Range 99/23/10/6</key>
 		<string>Usar intervalo de watchOS 99/23/10/6</string>
 		<key>Verbose logging</key>

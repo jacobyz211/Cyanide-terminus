@@ -15,7 +15,6 @@
 #import "../SettingsViewController.h"
 #import "../tweaks/RepoTweaks.h"
 #import "../tweaks/QuickLoader.h"
-#import "../ios27_availability.h"
 #import "MainTabBarController.h"
 
 @interface Package ()
@@ -74,13 +73,6 @@ static NSArray<NSDictionary *> *sources_tweaks_for_url(NSString *url)
     return out;
 }
 
-// The repo's own version limits, then what Cyanide can't run on this iOS yet.
-static NSString *sources_unsupported_reason(NSString *url, NSDictionary *tweak)
-{
-    NSString *nativeKey = repotweaks_native_enabled_key(url, sources_string_or_empty(tweak[@"id"]));
-    return repotweaks_unsupported_reason(tweak) ?: ios27_unavailable_key(nativeKey ?: kSettingsQuickLoaderEnabled);
-}
-
 static Package *sources_package_for_tweak(NSString *url, NSDictionary *tweak)
 {
     NSDictionary *repo = sources_repo_for_url(url);
@@ -99,7 +91,7 @@ static Package *sources_package_for_tweak(NSString *url, NSDictionary *tweak)
     if (tweakAuthor.length > 0) pkg.author = tweakAuthor;
     NSString *symbol = sources_string_or_empty(tweak[@"symbol"]);
     if (symbol.length > 0) pkg.symbolName = symbol;
-    NSString *unsupportedReason = sources_unsupported_reason(url, tweak);
+    NSString *unsupportedReason = repotweaks_unsupported_reason(tweak);
     if (unsupportedReason.length > 0) {
         pkg.installDisabledReason = unsupportedReason;
         pkg.unstableWarning = unsupportedReason;
@@ -111,7 +103,7 @@ static Package *sources_package_for_tweak(NSString *url, NSDictionary *tweak)
 
 static BOOL sources_tweak_has_update(NSString *url, NSDictionary *tweak)
 {
-    if (sources_unsupported_reason(url, tweak).length > 0) return NO;
+    if (repotweaks_unsupported_reason(tweak).length > 0) return NO;
     NSString *tweakID = sources_string_or_empty(tweak[@"id"]);
     if (tweakID.length == 0) return NO;
     NSString *installed = [NSUserDefaults.standardUserDefaults stringForKey:repotweaks_installed_version_key(url, tweakID)];
@@ -233,7 +225,7 @@ static UIColor *category_color(NSString *cat)
     config.textProperties.font = [UIFont systemFontOfSize:16.0 weight:UIFontWeightSemibold];
     NSString *version = sources_string_or_empty(tweak[@"version"]);
     NSString *desc = sources_string_or_empty(tweak[@"description"]);
-    NSString *unsupportedReason = sources_unsupported_reason(self.repoURL, tweak);
+    NSString *unsupportedReason = repotweaks_unsupported_reason(tweak);
     NSString *compatibility = unsupportedReason.length ? unsupportedReason : repotweaks_compatibility_note(tweak);
     Package *pkg = sources_package_for_tweak(self.repoURL, tweak);
     BOOL installed = pkg.isInstalled;
@@ -649,16 +641,8 @@ static UIColor *category_color(NSString *cat)
     NSDirectionalEdgeInsets m = config.directionalLayoutMargins;
     m.top = 10.0; m.bottom = 10.0;
     config.directionalLayoutMargins = m;
-    NSString *unavailable = ios27_unavailable_key(kSettingsQuickLoaderEnabled);
-    if (unavailable) {
-        config.image = CYIconBadgeImage(@"bolt.fill", UIColor.systemGrayColor, 32.0);
-        config.textProperties.color = UIColor.tertiaryLabelColor;
-        config.secondaryText = CyanideLocalized(unavailable);
-        config.secondaryTextProperties.color = UIColor.tertiaryLabelColor;
-    }
     cell.contentConfiguration = config;
-    cell.accessoryType = unavailable ? UITableViewCellAccessoryNone : UITableViewCellAccessoryDisclosureIndicator;
-    cell.userInteractionEnabled = unavailable == nil;
+    cell.accessoryType = UITableViewCellAccessoryDisclosureIndicator;
     return cell;
 }
 

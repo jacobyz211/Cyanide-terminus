@@ -475,7 +475,9 @@ static BOOL nano_registry_remote_copy_nsstring(uint64_t nsString, char *out, siz
     uint64_t cstr = r_msg2(nsString, "UTF8String", 0, 0, 0, 0);
     if (!cstr) return NO;
 
-    return remote_read_string(cstr, out, outLen);
+    if (!remote_read(cstr, out, outLen - 1)) return NO;
+    out[outLen - 1] = '\0';
+    return YES;
 }
 
 static BOOL nano_registry_should_alias_watch_product(const char *product)

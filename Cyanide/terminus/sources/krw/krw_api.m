@@ -1,8 +1,3 @@
-// Part of Terminus, https://github.com/Revealer-team/Terminus
-// Copyright (C) 2026 Terminus contributors. License: GPL-3.0.
-// Modified for Cyanide since 2026-12-26. See PROVENANCE.txt and
-// LICENSE-Terminus-GPL-3.0.txt in Cyanide/terminus.
-
 #import "krw_internal.h"
 
 #import <mach/mach_time.h>
@@ -492,10 +487,9 @@ int krw_kwrite64_exact(uint64_t address, uint64_t value) {
         if (!gContext.ready) {
             return SetError(KRWStatusNotReady, @"kwrite64_exact before krw_init");
         }
-        // Exact writes deliberately bypass the stable-socket carrier: that
-        // carrier performs a baseline read and per-chunk read-back, which is
-        // exactly what this API must avoid for blocked helper/TRO state. The
-        // worker's ownerless-mutex handoff hung in that readback path.
+        if ([gContext supportsStableSocketCarrier]) {
+            return krw_kwritebuf(address, &value, sizeof(value));
+        }
         NSError *error = nil;
         if (![gContext write64ExactAtAddress:address value:value error:&error]) {
             return SetError(KRWStatusPrimitiveFailed,

@@ -15,7 +15,6 @@
 #import <stdlib.h>
 #import <string.h>
 #import <unistd.h>
-#import <time.h>
 
 typedef struct {
     double a;
@@ -538,36 +537,23 @@ static int gl_restore_live_items(uint64_t items, uint64_t parents, uint64_t fram
 static int gl_cleanup_gravity_overlays_in_window(uint64_t window, uint64_t uiViewCls)
 {
     (void)uiViewCls;
-    if (!r_is_objc_ptr(window)) return 0;
-    // Finding our own overlay must not walk hundreds of SpringBoard subviews
-    // with a 50 ms settle between each. Ask the window directly first, then
-    // fall back to a bounded, no-settle scan.
-    uint32_t oldSettle = r_settle_us(0);
+    uint64_t subviews = gl_subviews(window);
+    uint64_t count = gl_array_count(subviews);
+    if (count > 512) count = 512;
+
+    uint64_t selTag = r_sel("tag");
+    if (!selTag) return 0;
+
     int removed = 0;
-    if (r_responds_main(window, "viewWithTag:")) {
-        uint64_t tagged = r_msg2_main(window, "viewWithTag:",
-                                      kGravityLiteOverlayTag, 0, 0, 0);
-        if (r_is_objc_ptr(tagged)) {
-            r_msg2_main(tagged, "removeFromSuperview", 0, 0, 0, 0);
-            removed = 1;
-        }
+    for (uint64_t i = 0; i < count; i++) {
+        uint64_t view = gl_array_object(subviews, i);
+        if (!r_is_objc_ptr(view)) continue;
+
+        if (r_msg(view, selTag, 0, 0, 0, 0) != kGravityLiteOverlayTag) continue;
+
+        r_msg2_main(view, "removeFromSuperview", 0, 0, 0, 0);
+        removed++;
     }
-    if (removed == 0) {
-        uint64_t subviews = gl_subviews(window);
-        uint64_t count = gl_array_count(subviews);
-        if (count > 256) count = 256;
-        uint64_t selTag = r_sel("tag");
-        if (selTag) {
-            for (uint64_t i = 0; i < count; i++) {
-                uint64_t view = gl_array_object(subviews, i);
-                if (!r_is_objc_ptr(view)) continue;
-                if (r_msg(view, selTag, 0, 0, 0, 0) != kGravityLiteOverlayTag) continue;
-                r_msg2_main(view, "removeFromSuperview", 0, 0, 0, 0);
-                removed++;
-            }
-        }
-    }
-    r_settle_us(oldSettle);
     return removed;
 }
 
@@ -578,7 +564,6 @@ static int gl_cleanup_gravity_overlays_in_app_windows(void)
     uint64_t app = r_is_objc_ptr(appCls) ? r_msg2_main(appCls, "sharedApplication", 0, 0, 0, 0) : 0;
     uint64_t windows = r_is_objc_ptr(app) ? gl_safe_msg(app, "windows", 0, 0, 0, 0) : 0;
     if (!r_is_objc_ptr(uiViewCls) || !r_is_objc_ptr(windows)) return 0;
-    uint32_t oldSettle = r_settle_us(0);
 
     uint64_t count = gl_array_count(windows);
     if (count > 64) count = 64;
@@ -589,7 +574,6 @@ static int gl_cleanup_gravity_overlays_in_app_windows(void)
         if (!r_is_objc_ptr(window)) continue;
         removed += gl_cleanup_gravity_overlays_in_window(window, uiViewCls);
     }
-    r_settle_us(oldSettle);
     return removed;
 }
 
@@ -1570,20 +1554,8 @@ bool gravitylite_apply_in_session(GravityLiteConfig config)
     uint64_t currentListView = 0;
     bool homeListResolved = false;
     bool homeCaptureLogged = false;
-    time_t homeDeadline = time(NULL) + 15;
-    for (int attempt = 0; attempt < 6 && !homeBuilt; attempt++) {
-        if (time(NULL) > homeDeadline) {
-            printf("[GRAVITY] Home screen lookup passed 15s; stopping instead of waiting.\n");
-            break;
-        }
-        // iOS 26+ keeps the same root icon list accessors. Use them first on
-        // iOS 27 instead of the old fallback list that probes many selectors.
-        currentListView = gl_find_home_icon_list_view(ctrl, mgr, iconViewCls,
-                                                      iosMajor >= 26);
-        if (!r_is_objc_ptr(currentListView) && iosMajor >= 26) {
-            currentListView = gl_find_home_icon_list_view(ctrl, mgr, iconViewCls,
-                                                          false);
-        }
+    for (int attempt = 0; attempt < 12 && !homeBuilt; attempt++) {
+        currentListView = gl_find_home_icon_list_view(ctrl, mgr, iconViewCls, false);
         if (r_is_objc_ptr(currentListView)) {
             homeListResolved = true;
             if (!homeCaptureLogged) {
