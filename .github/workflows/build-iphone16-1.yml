@@ -3,6 +3,7 @@ name: Build unsigned Cyanide IPA (iPhone16,1 fork)
 on:
   push:
     branches:
+      - main
       - iphone16-1-24a446
   workflow_dispatch:
     inputs:
