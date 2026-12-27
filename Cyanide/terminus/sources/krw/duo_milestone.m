@@ -11731,7 +11731,8 @@ cleanup:
 static void *RCDuoGeneralThreadMain(void *argument) {
     (void)argument;
     NSError *error = nil;
-    BOOL ok = RCRunDuoRemoteCall(NO, NO, NO, YES, YES, nil, NULL,
+    /* Target SpringBoard's main thread (the proven one-shot path). */
+    BOOL ok = RCRunDuoRemoteCall(NO, NO, NO, YES, NO, nil, NULL,
                                  gRCDuoGeneralLogger, &error);
 
     pthread_mutex_lock(&gRCDuoGeneral.mutex);

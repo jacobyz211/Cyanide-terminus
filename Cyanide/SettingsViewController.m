@@ -9726,17 +9726,6 @@ void settings_register_defaults(void)
         [defaults setBool:YES forKey:kSettingsA18ShapeThreeGBMigration];
         [defaults synchronize];
     }
-    // One-time on iOS 27: SpringBoard Tools isn't adapted to it yet, so turn
-    // off a persisted "on". Turning it back on afterwards is respected.
-    static NSString * const kSettingsSBToolsOffIOS27Migration =
-        @"cyanide.sbtools.offIOS27.v1";
-    if (NSProcessInfo.processInfo.operatingSystemVersion.majorVersion >= 27 &&
-        ![defaults boolForKey:kSettingsSBToolsOffIOS27Migration]) {
-        [defaults setBool:NO forKey:kSettingsSBToolsWithTweaks];
-        [defaults setBool:YES forKey:kSettingsSBToolsOffIOS27Migration];
-        [defaults synchronize];
-        printf("[SETTINGS] SpringBoard Tools turned off (not adapted to iOS 27 yet)\n");
-    }
     // One-time: the single "Dock extra horizontal" padding became separate
     // left/right sliders. Seed both new keys from any persisted old value so an
     // existing symmetric setting carries over. One-shot flag, so later per-side
