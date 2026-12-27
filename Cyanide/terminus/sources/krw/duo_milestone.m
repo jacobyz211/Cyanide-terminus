@@ -106,6 +106,8 @@ BOOL TerminusDuoCleanupRequiresReboot(void) {
 static BOOL RCIsOldKernelVALayout(void) {
     KRWDuoRemoteCallTarget target = KRWDuoRemoteCallCurrentTarget();
     return target == KRWDuoRemoteCallTarget24A446H18Phone16 ||
+        target == KRWDuoRemoteCallTarget24A446iPhone14_8 ||
+        target == KRWDuoRemoteCallTarget24A446iPhone17_1 ||
         target == KRWDuoRemoteCallTarget24B156A13;
 }
 static uint64_t RCVAMask(void) {
@@ -770,9 +772,15 @@ static krw_log_block_t gRCProcFindLogger;
  * difference is proc_struct_size and can be reused as the direct
  * proc + proc_task form the rest of the RemoteCall code uses.
  */
+static BOOL RCUsesModernProcTaskLayout(void) {
+    KRWDuoRemoteCallTarget target = KRWDuoRemoteCallCurrentTarget();
+    return target == KRWDuoRemoteCallTarget24A446H18Phone16 ||
+        target == KRWDuoRemoteCallTarget24A446iPhone14_8 ||
+        target == KRWDuoRemoteCallTarget24A446iPhone17_1;
+}
+
 static void RCDeriveProcTaskOffset(uint64_t proc) {
-    if (KRWDuoRemoteCallCurrentTarget() !=
-            KRWDuoRemoteCallTarget24A446H18Phone16 ||
+    if (!RCUsesModernProcTaskLayout() ||
         TerminusResolvedProcTaskOffset != 0 || !RCIsKernelPointer(proc)) {
         return;
     }
@@ -1056,15 +1064,9 @@ static BOOL RCResolveProcByNameInPIDHash(const char *wanted, uint64_t slide,
     return NO;
 }
 
-static BOOL RCResolveProcByName(const char *wanted, uint64_t slide,
-                                uint64_t *procOut, pid_t *pidOut,
-                                NSError **error) {
-    if (wanted && strcmp(wanted, "SpringBoard") == 0 &&
-        KRWDuoSystemValueEquals("hw.machine", "iPhone16,1") &&
-        KRWDuoSystemValueEquals("kern.osversion", "24A446")) {
-        return RCResolveProcByNameInPIDHash(wanted, slide, procOut,
-                                            pidOut, error);
-    }
+static BOOL RCResolveProcByNameInAllproc(const char *wanted, uint64_t slide,
+                                         uint64_t *procOut, pid_t *pidOut,
+                                         NSError **error) {
     const KRWDuoRemoteCallOffsets *o = &kKRWDuoRemoteCallOffsetsCurrent;
     uint64_t raw = 0;
     if (!wanted || !*wanted ||
@@ -1094,6 +1096,36 @@ static BOOL RCResolveProcByName(const char *wanted, uint64_t slide,
     }
     if (error) *error = RCError(24, [NSString stringWithFormat:
         @"process %s was absent from allproc", wanted]);
+    return NO;
+}
+
+static BOOL RCResolveProcByName(const char *wanted, uint64_t slide,
+                                uint64_t *procOut, pid_t *pidOut,
+                                NSError **error) {
+    BOOL springBoardOn24A446 = wanted && strcmp(wanted, "SpringBoard") == 0 &&
+        KRWDuoSystemValueEquals("kern.osversion", "24A446");
+    if (springBoardOn24A446 &&
+        KRWDuoSystemValueEquals("hw.machine", "iPhone16,1")) {
+        return RCResolveProcByNameInPIDHash(wanted, slide, procOut,
+                                            pidOut, error);
+    }
+    NSError *walkError = nil;
+    if (RCResolveProcByNameInAllproc(wanted, slide, procOut, pidOut,
+                                     &walkError)) {
+        return YES;
+    }
+    if (springBoardOn24A446 &&
+        (KRWDuoSystemValueEquals("hw.machine", "iPhone14,8") ||
+         KRWDuoSystemValueEquals("hw.machine", "iPhone17,1"))) {
+        NSError *hashError = nil;
+        if (RCResolveProcByNameInPIDHash(wanted, slide, procOut, pidOut,
+                                         &hashError)) {
+            return YES;
+        }
+        if (error) *error = hashError ?: walkError;
+        return NO;
+    }
+    if (error) *error = walkError;
     return NO;
 }
 

@@ -15,7 +15,7 @@
 
 > **Terminus status (iOS 27 is early beta — expect breakage):** on the iPhone 17 Pro Max (27.0.1) the full chain runs end to end: it acquires kernel read/write, opens the SpringBoard channel, and applies tweaks. On the A13 rows (iPhone 11 / 11 Pro / SE 2, 27.2.1) the primitive's profile is validated and Cyanide reaches kernel read/write and opens the SpringBoard channel, but the in-memory RemoteCall arm into SpringBoard fails, so no tweak runs there yet. Frameworks were checked against both 27.0.1 (`24A446`) and 27.2.1 (`24B156`); the gap on A13 is the SpringBoard injection layer, not iOS version compatibility.
 
-### iPhone 15 Pro fork build (2.0.6)
+### iPhone 15 Pro fork build (2.0.7)
 
 This fork carries the iPhone16,1 / 24A446 profile in both the Terminus target
 table and Cyanide's admission list. The unsigned IPA is built by the
@@ -29,6 +29,13 @@ device/build is immediately visible. This UI port is still experimental; the
 underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
+
+**2.0.7:** Adds iOS 27.0.1 (`24A446`) Terminus support for **iPhone 14 Plus
+(`iPhone14,8`)** and **iPhone 16 Pro (`iPhone17,1`)**. Profiles, kernel
+addresses, ANE templates and structure offsets come from lara-f2's signed
+profiles / ios-offsets-db records for those exact machine+build pairs, and the
+Duo RemoteCall table now admits both. These two rows are off-device verified
+only and have not been run on a physical device yet.
 
 **2.0.6:** Dynamic Stage Lite now asks SpringBoard's scene manager directly for
 picked apps' scene handles instead of scanning every scene on each poll. It
