@@ -10884,6 +10884,9 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay, BOOL runFiveIcon,
     BOOL handlerCleared = NO;
     BOOL postTargetQuiesced = NO;
     BOOL targetNoPtrauthEnabled = NO;
+    BOOL firstTrapDelivered = NO;
+    NSError *guardWaitError = nil;
+    NSString *waitMessage = nil;
     RCDuoPACSigner pacSigner;
     RCInitializePACSigner(&pacSigner);
     RCDuoExceptionMessage firstException = {0};
@@ -11259,8 +11262,8 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay, BOOL runFiveIcon,
     // wakes. Post harmless SpringBoard state notifications while waiting so
     // its observers/dispatch workers wake up, and retry the receive in short
     // slices instead of one long blocking wait.
-    BOOL firstTrapDelivered = NO;
-    NSError *guardWaitError = nil;
+    firstTrapDelivered = NO;
+    guardWaitError = nil;
     for (int guardAttempt = 0; guardAttempt < 50; guardAttempt++) {
         notify_post("com.apple.springboard.lockstate");
         notify_post("com.apple.springboard.hasBlankedScreen");
@@ -11278,7 +11281,7 @@ static BOOL RCRunDuoRemoteCall(BOOL runOverlay, BOOL runFiveIcon,
         }
         operationError = guardWaitError;
         if (!guardWaitError || guardWaitError.code != 31) break;
-        NSString *waitMessage = guardWaitError.localizedDescription ?: @"";
+        waitMessage = guardWaitError.localizedDescription ?: @"";
         if ([waitMessage rangeOfString:@"0x10004003"].location == NSNotFound)
             break;
     }
