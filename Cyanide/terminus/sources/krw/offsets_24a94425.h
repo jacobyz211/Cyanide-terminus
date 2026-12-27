@@ -436,6 +436,12 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
             offsets.thread_ast = 0x42c;
             offsets.thread_size = 0x5d0;
             offsets.thread_zone_element_size = 0x7d0;
+            /* A17 Pro differs from the A19/A20 base table here: the signed
+             * lara-f2 0.11 / ios-offsets-db record for iPhone16,1-24A446
+             * places machine.rop_pid at 0x1c8 and jop_pid at 0x1d0
+             * (machine_load_context probes at 0xfffffff00a78fbe4 / fc2c). */
+            offsets.thread_rop_pid = 0x1c8;
+            offsets.thread_jop_pid = 0x1d0;
             offsets.thread_mach_exc_os_reason = 0x3b0;
             offsets.thread_mach_exc_type = 0x3b4;
             offsets.thread_mach_exc_code = 0x3b8;
