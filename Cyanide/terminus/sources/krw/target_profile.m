@@ -1016,21 +1016,24 @@ static const KRWTargetProfile kProfiles[] = {
 };
 
 // Generated rows (lara-f2 signed profiles) reuse the bundled templates.
-// Read: 0=read_template, 1=read_h12_template, 2=read_s4_template.
+// Read: 0=read_template, 1=read_h12_template, 2=read_s4_template,
+//       3=read_h13_template.
 // Zero: 0=zero_template, 1=zero_h12_template, 2=zero_s4_template,
-//       3=zero_h18_template, 4=zero_s10_template.
+//       3=zero_h18_template, 4=zero_s10_template, 5=zero_h13_template.
 static const char *kGenReadName[] = {
-    "read_template", "read_h12_template", "read_s4_template"
+    "read_template", "read_h12_template", "read_s4_template",
+    "read_h13_template"
 };
 static const char *kGenReadSHA[] = {
     "40105d616b233d7cc629b5ab58f213d419ae00c2840d3d5771ce337b08cb1e24",
     "d877368e572f5f2fb95f4a4597ad199b2cae84e4f7d574418e3272fc045bd20b",
     "33c2fa3e3ec07e7edb7c69f44db9980f0ce341d915b0d82d60f5d037522973a0",
+    "729e2cea6e95b2676c1d5c30de811eebe6846a95b49421a5ca2e503ca7009802",
 };
-static const size_t kGenReadSize[] = { 65536, 65536, 65536 };
+static const size_t kGenReadSize[] = { 65536, 65536, 65536, 65536 };
 static const char *kGenZeroName[] = {
     "zero_template", "zero_h12_template", "zero_s4_template",
-    "zero_h18_template", "zero_s10_template"
+    "zero_h18_template", "zero_s10_template", "zero_h13_template"
 };
 static const char *kGenZeroSHA[] = {
     "2b75edc7f48c90260ede274c2934d835d4e3f9b918fd11e82a9aca9c5af44d63",
@@ -1038,14 +1041,15 @@ static const char *kGenZeroSHA[] = {
     "c0f15b6d7b2f9175f957a2d7ab2ced50554275a370e3fcf00c1390d3a6076b29",
     "c12e9328a4a7a0c16a402ad9a9706ba77c3a480853ebaab8f4db116c8747b83d",
     "41b50fc104ab3bda2d54b012f0f086cbfe2d47754715e5f37c000d6a1f00ce28",
+    "77117e923fa7a12cc00063571814440265be661bd49ae720ea2bc3db335eb16c",
 };
-static const size_t kGenZeroSize[] = { 65536, 65536, 65536, 81920, 65536 };
+static const size_t kGenZeroSize[] = { 65536, 65536, 65536, 81920, 65536, 81920 };
 
 static KRWTargetProfile gGeneratedProfile;
 
 static const KRWTargetProfile *KRWGeneratedProfileForRow(
     const KRWIOS27Row *row) {
-    if (!row || row->readKind > 2 || row->zeroKind > 4) return NULL;
+    if (!row || row->readKind > 3 || row->zeroKind > 5) return NULL;
     KRWTargetProfile p = {0};
     p.identifier = row->identifier;
     p.machine = row->machine;

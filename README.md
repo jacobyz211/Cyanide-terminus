@@ -31,6 +31,11 @@ underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
 
+**2.0.12:** Adds native H13 (A14) read and zero carriers from upstream
+Terminus PR #43 for iPhone 12 / 12 mini / 12 Pro / 12 Pro Max
+(`iPhone13,1`-`iPhone13,4`) on iOS 27.0 - 27.0.1. Fixes the iPhone 12
+`relay exact-restore verification failed` startup failure.
+
 **2.0.11:** Matches lara-f2's supported OS range. The generated table now holds
 1502 signed-profile rows for iOS 27.0 - 27.2.1 across 87 devices (all
 lara-f2-supported device/build pairs) and drops the 5 iOS 27.3 builds, where
