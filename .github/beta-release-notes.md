@@ -4,6 +4,9 @@
 
 ## New in {{VERSION}}
 
+- Added H13/A14 RemoteCall support for the iPhone 12 family from PR #2: runtime shared-region slide discovery, bounded ANE hold-flush for long RemoteCall sessions, and a fast-path slide check to avoid watchdog timeouts.
+- Improved the old bulk-session message: if you upgrade from 2.0.19 and see it, reboot the iPhone once so the old session marker clears.
+
 - Reverted the 2.0.19 full merge back to the 2.0.18 code base.
 - Turned every toggle back on. Removed the iOS 27 availability gate and the SpringBoard Tools auto-off migration.
 - Kept iOS 27 device support: the 1502-row profile table (87 devices, including iPhone 14 / 14 Plus on 27.0.1) and the native A13/A14/A15/A17/A18 carriers.
