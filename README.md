@@ -30,6 +30,12 @@ underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
 
+**2.0.10:** Fixes the iPhone 14 Plus (`iPhone14,8`) and other generated iOS 27
+profiles that failed at Terminus initialization. Generated rows now use the
+bundled validated carriers (read_template plus the retargetable zero_h18 pair)
+with transient target zero enabled, instead of lara's unbundled per-subtype
+templates and NoTargetZero flag that forced the exact-scratch graph at startup.
+
 **2.0.9:** Fixes the H12/H11 read-gate check for iPhone 11 / 11 Pro / SE2
 (`iPhone12,1`, `iPhone12,3`, `iPhone12,8`): the cached HOST_VM_INFO64 word at
 +0x70 is a live counter (swapins) on busy devices, so when it exceeds 0x100 the
