@@ -533,15 +533,17 @@ static size_t squeeze(void)
 	if (!avail)
 		return 0;
 	/* iPhone16,1 was jetsammed at roughly 5.4 GiB resident during the
-	 * initial fill (upstream Terminus PR #33). iPhone18,x (iPhone 17 family)
-	 * hits the same 5.1 GiB jetsam limit on iOS 27. Keep more headroom on
-	 * these targets; every other device keeps the 384 MB margin. */
+	 * initial fill (upstream Terminus PR #33). iPhone18,x and iPhone19,x
+	 * hit the same limit on iOS 27 and can also leave ANE with no memory.
+	 * Keep more headroom on these targets; every other device keeps the
+	 * 384 MB margin. */
 	char machine[32] = {0};
 	size_t machine_len = sizeof machine;
 	sq_app_margin = 384ull << 20;
 	if (sysctlbyname("hw.machine", machine, &machine_len, NULL, 0) == 0 &&
 	    (strcmp(machine, "iPhone16,1") == 0 ||
-	     strncmp(machine, "iPhone18,", 9) == 0))
+	     strncmp(machine, "iPhone18,", 9) == 0 ||
+	     strncmp(machine, "iPhone19,", 9) == 0))
 		sq_app_margin = 1536ull << 20;
 	printf("[*] squeeze: target headroom %zu MB\n",
 	       sq_app_margin >> 20);

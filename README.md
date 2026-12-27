@@ -31,6 +31,12 @@ underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
 
+**2.0.17:** Duo general sessions now prefer a SpringBoard thread active on a
+CPU. This avoids the 25-second EXC_GUARD timeout that left the exception
+handler installed and forced a reboot. The KASLR memory headroom increase now
+also covers iPhone19,x, and ANE "no memory" program-load refusals retry like
+transient resource errors.
+
 **2.0.16:** Merges PR #1 by phamphuongnum: fixes H13/A14 KRW on iPhone 12
 family devices (native-read layout detection, H13 compiler-clone transport,
 and 237/238 read-sink planes). This fixes the `generic read common pair is

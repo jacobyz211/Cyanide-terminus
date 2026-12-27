@@ -293,13 +293,22 @@ static BOOL KRWIsTransientResourceError(NSError *error) {
     while (cursor &&
            ![seen containsObject:[NSValue valueWithNonretainedObject:cursor]]) {
         [seen addObject:[NSValue valueWithNonretainedObject:cursor]];
-        if ([cursor.domain isEqualToString:@"com.apple.appleneuralengine"] &&
-            (cursor.code == 54 || cursor.code == 6)) {
-            // 54 is the pinned transient resource error. 6 is the
-            // createProgramInstance refusal observed on 24B156 when the
-            // larger H12 read carrier arrives while zero-carrier programs
-            // are still inside their post-load unload window.
-            return YES;
+        if ([cursor.domain isEqualToString:@"com.apple.appleneuralengine"]) {
+            if (cursor.code == 54 || cursor.code == 6) {
+                // 54 is the pinned transient resource error. 6 is the
+                // createProgramInstance refusal observed on 24B156 when the
+                // larger H12 read carrier arrives while zero-carrier programs
+                // are still inside their post-load unload window.
+                return YES;
+            }
+            NSString *message = cursor.localizedDescription ?: @"";
+            if ([message rangeOfString:@"no memory"
+                               options:NSCaseInsensitiveSearch].location != NSNotFound ||
+                [message rangeOfString:@"lower memory pressure"].location != NSNotFound) {
+                // Some iOS 27.2 targets surface the same createProgramInstance
+                // refusal as "no memory" instead of error 54.
+                return YES;
+            }
         }
         id next = cursor.userInfo[NSUnderlyingErrorKey];
         cursor = [next isKindOfClass:NSError.class] ? next : nil;
