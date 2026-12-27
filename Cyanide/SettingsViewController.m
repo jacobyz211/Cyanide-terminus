@@ -3008,7 +3008,11 @@ NSString *settings_unsupported_message(void)
     if (settings_compare_system_version(@"27.0") != NSOrderedAscending) {
         return [NSString stringWithFormat:
             @"Not supported yet on iOS %@: this device/build has no validated "
-             "Terminus ANE profile in Cyanide.", version];
+             "Terminus ANE profile in Cyanide. (fork build %@; %s)",
+            version,
+            [NSBundle.mainBundle objectForInfoDictionaryKey:
+                @"CFBundleShortVersionString"] ?: @"?",
+            terminus_backend_target_diagnostic()];
     }
     if (is_unsupported_new_device()) {
         return @"Not supported on this device: Memory Integrity Enforcement "
