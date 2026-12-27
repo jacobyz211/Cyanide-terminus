@@ -31,6 +31,11 @@ underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
 
+**2.0.16:** Merges PR #1 by phamphuongnum: fixes H13/A14 KRW on iPhone 12
+family devices (native-read layout detection, H13 compiler-clone transport,
+and 237/238 read-sink planes). This fixes the `generic read common pair is
+not unique (matches=0)` failure on iPhone13,2 iOS 27.0.1.
+
 **2.0.15:** Tweak stability fixes. Dynamic Stage Lite now applies a single
 selected app and falls back to a foreground launch if the suspended launch
 fails. Gravity Lite uses snapshot views and an icon cap on iOS 27 instead of
