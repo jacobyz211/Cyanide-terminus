@@ -6,6 +6,7 @@
 #include <stdint.h>
 #include <string.h>
 #include <sys/sysctl.h>
+#include "ios27_generated.h"
 
 extern uint64_t TerminusResolvedAllproc;
 extern uint64_t TerminusResolvedPidHashDescriptor;
@@ -284,6 +285,7 @@ typedef enum {
     KRWDuoRemoteCallTarget24A446iPhone14_8,
     KRWDuoRemoteCallTarget24A446iPhone17_1,
     KRWDuoRemoteCallTarget24B156A13,
+    KRWDuoRemoteCallTargetGenerated,
 } KRWDuoRemoteCallTarget;
 
 static inline int KRWDuoSystemValueEquals(const char *name,
@@ -297,6 +299,18 @@ static inline int KRWDuoSystemValueEquals(const char *name,
     }
     value[sizeof(value) - 1] = '\0';
     return strcmp(value, expected) == 0;
+}
+
+static inline const KRWIOS27Row *KRWDuoGeneratedRowForCurrentDevice(void)
+{
+    char machine[64] = {0}, build[64] = {0};
+    size_t size = sizeof(machine);
+    if (sysctlbyname("hw.machine", machine, &size, NULL, 0) != 0 ||
+        !machine[0]) return NULL;
+    size = sizeof(build);
+    if (sysctlbyname("kern.osversion", build, &size, NULL, 0) != 0 ||
+        !build[0]) return NULL;
+    return KRWIOS27RowFind(machine, build);
 }
 
 static inline KRWDuoRemoteCallTarget KRWDuoRemoteCallCurrentTarget(void)
@@ -334,6 +348,9 @@ static inline KRWDuoRemoteCallTarget KRWDuoRemoteCallCurrentTarget(void)
         } else if (KRWDuoSystemValueEquals("hw.machine", "iPhone12,3") &&
                    KRWDuoSystemValueEquals("kern.osversion", "24B156")) {
             target = KRWDuoRemoteCallTarget24B156A13;
+        } else if (KRWDuoGeneratedRowForCurrentDevice() != NULL) {
+            // Any other exact machine/build from the lara-f2 generated table.
+            target = KRWDuoRemoteCallTargetGenerated;
         } else {
             target = KRWDuoRemoteCallTargetUnsupported;
         }
@@ -533,6 +550,75 @@ KRWDuoRemoteCallOffsetsForCurrentTarget(void)
             offsets.thread_mach_exc_type = 0x3bc;
             offsets.thread_mach_exc_code = 0x3c0;
             offsets.thread_mach_exc_subcode = 0x3c8;
+        });
+        if (TerminusResolvedProcTaskOffset) {
+            offsets.proc_task = TerminusResolvedProcTaskOffset;
+        }
+        if (TerminusResolvedThreadTROOffset) {
+            offsets.thread_t_tro = TerminusResolvedThreadTROOffset;
+        }
+        if (TerminusResolvedThreadROTaskOffset) {
+            offsets.thread_ro_task = TerminusResolvedThreadROTaskOffset;
+        }
+        return &offsets;
+    }
+    if (target == KRWDuoRemoteCallTargetGenerated) {
+        const KRWIOS27Row *row = KRWDuoGeneratedRowForCurrentDevice();
+        if (!row) return NULL;
+        static dispatch_once_t once;
+        static KRWDuoRemoteCallOffsets offsets;
+        dispatch_once(&once, ^{
+            // Per-family defaults for fields the signed profile does not
+            // publish; all profile-published fields are overridden below.
+            if (row->hwxSubtype == 3) {
+                offsets = kKRWDuoRemoteCallOffsets24B156A13;
+            } else {
+                offsets = kKRWDuoRemoteCallOffsets24A94425;
+            }
+            const KRWIOS27Offsets *g = &row->off;
+            offsets.allproc = row->allproc;
+            offsets.pid_hash_descriptor = row->pidHashDescriptor;
+            offsets.platform_task_policy = 0;
+            offsets.proc_list_next = g->proc_p_list_le_next;
+            offsets.proc_ro = g->proc_p_proc_ro;
+            offsets.proc_ro_ucred = g->proc_ro_p_ucred;
+            offsets.proc_pid = g->proc_p_pid;
+            offsets.proc_name = g->proc_p_name;
+            offsets.proc_task = 0;
+            offsets.task_threads = g->task_threads_next;
+            offsets.task_map = g->task_map;
+            offsets.task_itk_space = g->task_itk_space;
+            offsets.task_exc_guard = g->task_task_exc_guard;
+            offsets.vm_map_pmap = g->vm_map_pmap;
+            offsets.pmap_tte = g->pmap_root_tte;
+            offsets.pmap_ttep = g->pmap_root_ttep;
+            offsets.thread_task_threads = g->thread_task_threads_next;
+            offsets.thread_t_tro = g->thread_t_tro;
+            offsets.thread_options = g->thread_options;
+            offsets.thread_machine_flags = g->thread_machine_flags;
+            offsets.thread_machine_user_state = g->thread_machine_upcb;
+            offsets.thread_machine_kstackptr = g->thread_machine_kstackptr;
+            offsets.thread_machine_cpu_data = g->thread_machine_cpu_data;
+            offsets.thread_rop_pid = g->thread_machine_rop_pid;
+            offsets.thread_jop_pid = g->thread_machine_jop_pid;
+            offsets.thread_mutex_lck_mtx_data = g->thread_mutex_lck_mtx_data;
+            offsets.thread_ctid = g->thread_ctid;
+            offsets.thread_mach_exc_os_reason = g->thread_mach_exc_info_os_reason;
+            offsets.thread_mach_exc_type = g->thread_mach_exc_info_exception_type;
+            offsets.thread_mach_exc_code = g->thread_mach_exc_info_code;
+            offsets.thread_mach_exc_subcode = g->thread_mach_exc_info_subcode;
+            offsets.thread_ast = g->thread_ast;
+            offsets.thread_ro_task = g->thread_ro_tro_task;
+            offsets.thread_ro_exc_actions = g->thread_ro_tro_exc_actions;
+            offsets.arm_kernel_saved_state_sp = g->arm_kernel_saved_state_sp;
+            offsets.ipc_space_table = g->ipc_space_is_table;
+            offsets.ipc_entry_object = g->ipc_entry_ie_object;
+            offsets.ipc_entry_size = g->sizeof_ipc_entry;
+            offsets.ipc_port_kobject = g->ipc_port_ip_kobject;
+            offsets.cpu_pending_ast = g->cpu_pending_ast;
+            if (row->hwxSubtype != 3) {
+                offsets.thread_control_port = g->thread_t_tro + 0x38;
+            }
         });
         if (TerminusResolvedProcTaskOffset) {
             offsets.proc_task = TerminusResolvedProcTaskOffset;

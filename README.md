@@ -15,7 +15,7 @@
 
 > **Terminus status (iOS 27 is early beta — expect breakage):** on the iPhone 17 Pro Max (27.0.1) the full chain runs end to end: it acquires kernel read/write, opens the SpringBoard channel, and applies tweaks. On the A13 rows (iPhone 11 / 11 Pro / SE 2, 27.2.1) the primitive's profile is validated and Cyanide reaches kernel read/write and opens the SpringBoard channel, but the in-memory RemoteCall arm into SpringBoard fails, so no tweak runs there yet. Frameworks were checked against both 27.0.1 (`24A446`) and 27.2.1 (`24B156`); the gap on A13 is the SpringBoard injection layer, not iOS version compatibility.
 
-### iPhone 15 Pro fork build (2.0.7)
+### iPhone 15 Pro fork build (2.0.8)
 
 This fork carries the iPhone16,1 / 24A446 profile in both the Terminus target
 table and Cyanide's admission list. The unsigned IPA is built by the
@@ -29,6 +29,15 @@ device/build is immediately visible. This UI port is still experimental; the
 underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
+
+**2.0.8:** iOS 27 support is now fully data-driven from lara-f2's signed
+profiles. A generated table (`Cyanide/terminus/sources/krw/ios27_generated.h`,
+built from all 1507 lara profiles across 87 devices and every iOS 27.x build)
+supplies target profiles, structure offsets and Duo RemoteCall rows for every
+device lara serves, including **iPhone 14 / 14 Plus (`iPhone14,7` /
+`iPhone14,8`)** and **iPhone 16 Pro (`iPhone17,1`)** on 27.0.1. The device
+admission check now uses the same table. Off-device verified only; run it on a
+physical device to validate.
 
 **2.0.7:** Adds iOS 27.0.1 (`24A446`) Terminus support for **iPhone 14 Plus
 (`iPhone14,8`)** and **iPhone 16 Pro (`iPhone17,1`)**. Profiles, kernel

@@ -1,6 +1,7 @@
 #import "target_profile.h"
 
 #import "krw.h"
+#include "ios27_generated.h"
 
 // Exact-build profiles only. A new entry is generated and validated off-device;
 // the app never guesses kernel addresses on an unknown target.
@@ -204,132 +205,6 @@ static const KRWTargetProfile kProfiles[] = {
         .zeroTemplateSHA256 =
             "c12e9328a4a7a0c16a402ad9a9706ba77c3a480853ebaab8f4db116c8747b83d",
         .zeroMapCount = 2,
-    },
-    {
-        // iPhone 14 Plus (iPhone14,8, A15, AppleH11ANEInterface) on 27.0.1 /
-        // 24A446.  Addresses and ANE geometry come from the signed lara-f2
-        // profile / ios-offsets-db record for this exact machine+build.
-        // Templates are the bundled subtype-7 carriers retargeted to subtype 5
-        // by the loader (same mechanism as the iPhone18,2 subtype-10 row).
-        .identifier = "iphone14,8-24A446",
-        .machine = "iPhone14,8",
-        .build = "24A446",
-        .capabilities = KRWCapabilityBootKCRead |
-            KRWCapabilityBootKCWrite |
-            KRWCapabilityUnalignedBufferIO |
-            KRWCapabilityExactRelayRestore |
-            KRWCapabilityArbitraryMappedRead |
-            KRWCapabilityArbitraryMappedWrite |
-            KRWCapabilityCrossQwordIO |
-            KRWCapabilityCrossPageIO |
-            KRWCapabilityNeighborPreserving |
-            KRWCapabilityTransientZeroWrite |
-            KRWCapabilityPersistentLifecycle,
-        .staticKernelBase = 0xfffffff00700c000ULL,
-        .imageSize = 0x3f20000ULL,
-        .traceRingBase = 0xfffffff00aeebe00ULL,
-        .traceRingCounter = 0xfffffff00af03e00ULL,
-        .scratchBase = 0xfffffff00af00e00ULL,
-        .scratchSize = 0x3000ULL,
-        .textExecBase = 0xfffffff00a190000ULL,
-        .textExecProbeSize = 0x100000ULL,
-        .hostVMInfo64ControlBase = 0xfffffff00accc0f0ULL,
-        .hostVMInfo64DataBase = 0xfffffff00ad5a650ULL,
-        .hostVMInfo64Size = 0x1a0,
-        .bulkReadControlBase = 0xfffffff00accc1e0ULL,
-        .bulkReadDataBase = 0xfffffff00ad5a8ecULL,
-        .bulkReadFlavor = 3,
-        .bulkReadCount = 4,
-        .bulkReadAckControlBase = 0xfffffff00accc118ULL,
-        .bulkReadAckDataBase = 0xfffffff00ad5a7f0ULL,
-        .bulkReadAckFlavor = 5,
-        .bulkReadAckCount = 12,
-        .readPostObjectLinkOffset = 0x2710,
-        .readSinkLowPlane = 237,
-        .readSinkHighPlane = 238,
-        .hwxCPUSubtype = 5,
-        .readTemplate = "read_template",
-        .readTemplateSize = 65536,
-        .readTemplateSHA256 =
-            "40105d616b233d7cc629b5ab58f213d419ae00c2840d3d5771ce337b08cb1e24",
-        .writeTemplate = "write_max_template",
-        .writeTemplateSize = 81920,
-        .writeTemplateSHA256 =
-            "e42142a4703dc6f575eda8ce3b3044a77a4b35b51b22a731455c3585d188e280",
-        .writeLowPlane = 93,
-        .writeHighPlane = 94,
-        .exactBindVectorOffset = 0x160,
-        .exactWriteTemplate = "write_exact6_template",
-        .exactWriteTemplateSize = 81920,
-        .exactWriteTemplateSHA256 =
-            "8c176a4379c7c7ad30558ba5452c3f1f573f7b3bb430ddff48ae14a08cc8b636",
-        .zeroTemplate = "zero_template",
-        .zeroTemplateSize = 65536,
-        .zeroTemplateSHA256 =
-            "2b75edc7f48c90260ede274c2934d835d4e3f9b918fd11e82a9aca9c5af44d63",
-        .zeroMapCount = 1,
-    },
-    {
-        // iPhone 16 Pro (iPhone17,1, A18 Pro, AppleH16ANEInterface) on
-        // 27.0.1 / 24A446.  Signed lara-f2 profile / ios-offsets-db record;
-        // subtype-7 carriers retargeted to subtype 9 by the loader.
-        .identifier = "iphone17,1-24A446",
-        .machine = "iPhone17,1",
-        .build = "24A446",
-        .capabilities = KRWCapabilityBootKCRead |
-            KRWCapabilityBootKCWrite |
-            KRWCapabilityUnalignedBufferIO |
-            KRWCapabilityExactRelayRestore |
-            KRWCapabilityArbitraryMappedRead |
-            KRWCapabilityArbitraryMappedWrite |
-            KRWCapabilityCrossQwordIO |
-            KRWCapabilityCrossPageIO |
-            KRWCapabilityNeighborPreserving |
-            KRWCapabilityTransientZeroWrite |
-            KRWCapabilityPersistentLifecycle,
-        .staticKernelBase = 0xfffffff00700c000ULL,
-        .imageSize = 0x4994000ULL,
-        .traceRingBase = 0xfffffff00b95ca80ULL,
-        .traceRingCounter = 0xfffffff00b974a80ULL,
-        .scratchBase = 0xfffffff00b971a80ULL,
-        .scratchSize = 0x3000ULL,
-        .textExecBase = 0xfffffff00ab48000ULL,
-        .textExecProbeSize = 0x100000ULL,
-        .hostVMInfo64ControlBase = 0xfffffff00b708128ULL,
-        .hostVMInfo64DataBase = 0xfffffff00b7f6030ULL,
-        .hostVMInfo64Size = 0x1a0,
-        .bulkReadControlBase = 0xfffffff00b708218ULL,
-        .bulkReadDataBase = 0xfffffff00b7f62ccULL,
-        .bulkReadFlavor = 3,
-        .bulkReadCount = 4,
-        .bulkReadAckControlBase = 0xfffffff00b708150ULL,
-        .bulkReadAckDataBase = 0xfffffff00b7f61d0ULL,
-        .bulkReadAckFlavor = 5,
-        .bulkReadAckCount = 12,
-        .readPostObjectLinkOffset = 0x2710,
-        .readSinkLowPlane = 237,
-        .readSinkHighPlane = 238,
-        .hwxCPUSubtype = 9,
-        .readTemplate = "read_template",
-        .readTemplateSize = 65536,
-        .readTemplateSHA256 =
-            "40105d616b233d7cc629b5ab58f213d419ae00c2840d3d5771ce337b08cb1e24",
-        .writeTemplate = "write_max_template",
-        .writeTemplateSize = 81920,
-        .writeTemplateSHA256 =
-            "e42142a4703dc6f575eda8ce3b3044a77a4b35b51b22a731455c3585d188e280",
-        .writeLowPlane = 93,
-        .writeHighPlane = 94,
-        .exactBindVectorOffset = 0x160,
-        .exactWriteTemplate = "write_exact6_template",
-        .exactWriteTemplateSize = 81920,
-        .exactWriteTemplateSHA256 =
-            "8c176a4379c7c7ad30558ba5452c3f1f573f7b3bb430ddff48ae14a08cc8b636",
-        .zeroTemplate = "zero_template",
-        .zeroTemplateSize = 65536,
-        .zeroTemplateSHA256 =
-            "2b75edc7f48c90260ede274c2934d835d4e3f9b918fd11e82a9aca9c5af44d63",
-        .zeroMapCount = 1,
     },
     {
         .identifier = "iphone12,1-24B156",
@@ -1140,6 +1015,87 @@ static const KRWTargetProfile kProfiles[] = {
     },
 };
 
+// Generated rows (lara-f2 signed profiles) reuse the bundled templates.
+// Read: 0=read_template, 1=read_h12_template, 2=read_s4_template.
+// Zero: 0=zero_template, 1=zero_h12_template, 2=zero_s4_template,
+//       3=zero_h18_template, 4=zero_s10_template.
+static const char *kGenReadName[] = {
+    "read_template", "read_h12_template", "read_s4_template"
+};
+static const char *kGenReadSHA[] = {
+    "40105d616b233d7cc629b5ab58f213d419ae00c2840d3d5771ce337b08cb1e24",
+    "d877368e572f5f2fb95f4a4597ad199b2cae84e4f7d574418e3272fc045bd20b",
+    "33c2fa3e3ec07e7edb7c69f44db9980f0ce341d915b0d82d60f5d037522973a0",
+};
+static const size_t kGenReadSize[] = { 65536, 65536, 65536 };
+static const char *kGenZeroName[] = {
+    "zero_template", "zero_h12_template", "zero_s4_template",
+    "zero_h18_template", "zero_s10_template"
+};
+static const char *kGenZeroSHA[] = {
+    "2b75edc7f48c90260ede274c2934d835d4e3f9b918fd11e82a9aca9c5af44d63",
+    "f2bd0dbb4838a10763c8ba381cbedc551528b7c7dc40f285e0e1fd6e2fad16dc",
+    "c0f15b6d7b2f9175f957a2d7ab2ced50554275a370e3fcf00c1390d3a6076b29",
+    "c12e9328a4a7a0c16a402ad9a9706ba77c3a480853ebaab8f4db116c8747b83d",
+    "41b50fc104ab3bda2d54b012f0f086cbfe2d47754715e5f37c000d6a1f00ce28",
+};
+static const size_t kGenZeroSize[] = { 65536, 65536, 65536, 81920, 65536 };
+
+static KRWTargetProfile gGeneratedProfile;
+
+static const KRWTargetProfile *KRWGeneratedProfileForRow(
+    const KRWIOS27Row *row) {
+    if (!row || row->readKind > 2 || row->zeroKind > 4) return NULL;
+    KRWTargetProfile p = {0};
+    p.identifier = row->identifier;
+    p.machine = row->machine;
+    p.build = row->build;
+    p.capabilities = row->capabilities;
+    p.staticKernelBase = row->staticKernelBase;
+    p.imageSize = row->imageSize;
+    p.traceRingBase = row->traceRingBase;
+    p.traceRingCounter = row->traceRingCounter;
+    p.scratchBase = row->scratchBase;
+    p.scratchSize = (size_t)row->scratchSize;
+    p.textExecBase = row->textExecBase;
+    p.textExecProbeSize = (size_t)row->textExecProbeSize;
+    p.hostVMInfo64ControlBase = row->hostVMControl;
+    p.hostVMInfo64DataBase = row->hostVMData;
+    p.hostVMInfo64Size = (size_t)row->hostVMSize;
+    p.bulkReadControlBase = row->bulkControl;
+    p.bulkReadDataBase = row->bulkData;
+    p.bulkReadFlavor = row->bulkFlavor;
+    p.bulkReadCount = row->bulkCount;
+    p.bulkReadAckControlBase = row->bulkAckControl;
+    p.bulkReadAckDataBase = row->bulkAckData;
+    p.bulkReadAckFlavor = row->bulkAckFlavor;
+    p.bulkReadAckCount = row->bulkAckCount;
+    p.readPostObjectLinkOffset = row->readPostObjectLinkOffset;
+    p.readSinkLowPlane = row->readSinkLowPlane;
+    p.readSinkHighPlane = row->readSinkHighPlane;
+    p.hwxCPUSubtype = row->hwxSubtype;
+    p.readTemplate = kGenReadName[row->readKind];
+    p.readTemplateSize = kGenReadSize[row->readKind];
+    p.readTemplateSHA256 = kGenReadSHA[row->readKind];
+    p.writeTemplate = "write_max_template";
+    p.writeTemplateSize = 81920;
+    p.writeTemplateSHA256 =
+        "e42142a4703dc6f575eda8ce3b3044a77a4b35b51b22a731455c3585d188e280";
+    p.writeLowPlane = row->writeLowPlane;
+    p.writeHighPlane = row->writeHighPlane;
+    p.exactBindVectorOffset = row->exactBindVectorOffset;
+    p.exactWriteTemplate = "write_exact6_template";
+    p.exactWriteTemplateSize = 81920;
+    p.exactWriteTemplateSHA256 =
+        "8c176a4379c7c7ad30558ba5452c3f1f573f7b3bb430ddff48ae14a08cc8b636";
+    p.zeroTemplate = kGenZeroName[row->zeroKind];
+    p.zeroTemplateSize = kGenZeroSize[row->zeroKind];
+    p.zeroTemplateSHA256 = kGenZeroSHA[row->zeroKind];
+    p.zeroMapCount = row->zeroMapCount;
+    gGeneratedProfile = p;
+    return &gGeneratedProfile;
+}
+
 const KRWTargetProfile *KRWTargetProfileFind(NSString *machine,
                                              NSString *build) {
     for (size_t i = 0; i < sizeof(kProfiles) / sizeof(kProfiles[0]); ++i) {
@@ -1149,6 +1105,9 @@ const KRWTargetProfile *KRWTargetProfileFind(NSString *machine,
             return profile;
         }
     }
+    const KRWIOS27Row *row = KRWIOS27RowFind(machine.UTF8String,
+                                             build.UTF8String);
+    if (row) return KRWGeneratedProfileForRow(row);
     return NULL;
 }
 
