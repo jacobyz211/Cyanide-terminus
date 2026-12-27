@@ -13,6 +13,9 @@ NS_ASSUME_NONNULL_BEGIN
 /// True only for exact, statically verified arm64e.x1 layouts.
 FOUNDATION_EXPORT BOOL krw_duo_remotecall_milestone_is_supported(void);
 
+/// True for the generated H13/A14 RemoteCall rows (iPhone 12 family).
+FOUNDATION_EXPORT BOOL krw_duo_h13_remote_target(void);
+
 /// Optional SpringBoard PID hint for the RemoteCall target. The target session
 /// validates the PID's kernel p_comm and falls back to the allproc name walk if
 /// the hint is stale, so this only avoids the 81s A13 process-name scan.
