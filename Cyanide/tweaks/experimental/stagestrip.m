@@ -1982,7 +1982,7 @@ static bool stagestrip_find_live_pick_for_bid(const char *wantedBid, StripSceneP
             uint64_t idStr = r_nsstr_retained(idBuf);
             if (r_is_objc_ptr(idStr)) {
                 handle = r_msg2_main(mgr, "existingSceneHandleForPersistenceIdentifier:",
-                                     idStr, 0, 0, 0, 0);
+                                     idStr, 0, 0, 0);
                 r_msg2_main(idStr, "release", 0, 0, 0, 0);
             }
         }
