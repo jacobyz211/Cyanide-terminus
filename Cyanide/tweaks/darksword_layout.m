@@ -999,6 +999,58 @@ static bool ds_layout26_clear_page_overrides(uint64_t lv)
     return r_last_main_ok() && ok;
 }
 
+// SpringBoard looks icon images up by their exact size, and preloads them for
+// the size its icon image cache was created with. After a resize that cache is
+// still the old size, so nothing is ready and icons are drawn while swiping.
+// Do what -[SBHIconManager setListLayoutProvider:animated:] does when the size
+// changes: drop the cache, let the getter build one from the current layout,
+// and hand it to the root folder. Best effort: icons still load without it.
+// Returns true when a new cache is in place and should be preloaded.
+static bool ds_layout26_renew_icon_cache(uint64_t mgr, const RC_SBIconImageInfo *want)
+{
+    if (!r_responds(mgr, "iconImageCache") || !r_responds(mgr, "_precacheDataForRootIcons") ||
+        !r_responds(mgr, "rootFolderController")) {
+        printf("[LAYOUT26] icon cache: selectors missing, not renewed\n");
+        return false;
+    }
+    uint64_t cache = r_msg2_main(mgr, "iconImageCache", 0, 0, 0, 0);
+    RC_SBIconImageInfo have = {0};
+    if (!r_last_main_ok() || !r_responds(cache, "iconImageInfo") || !rc_read_icon_info(cache, &have)) {
+        printf("[LAYOUT26] icon cache: size not readable, not renewed\n");
+        return false;
+    }
+    if (rc_info_equal(&have, want)) return false;   // already this size
+    uint64_t root = r_msg2_main(mgr, "rootFolderController", 0, 0, 0, 0);
+    if (!r_last_main_ok() || !r_responds(root, "setIconImageCache:")) return false;
+
+    // Key-value coding clears the field on the main thread with the right
+    // retain/release. It raises for an unknown key, so check the field first.
+    uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass", mgr, 0, 0, 0, 0, 0, 0, 0);
+    uint64_t name = cls ? r_alloc_str("_iconImageCache") : 0;
+    uint64_t ivar = name ? r_dlsym_call(R_TIMEOUT, "class_getInstanceVariable",
+                                        cls, name, 0, 0, 0, 0, 0, 0) : 0;
+    if (name) r_free(name);
+    uint64_t key = ivar ? r_cfstr("iconImageCache") : 0;
+    if (!key) {
+        printf("[LAYOUT26] icon cache: field missing, not renewed\n");
+        return false;
+    }
+    r_msg2_main(mgr, "setValue:forKey:", 0, key, 0, 0);
+
+    RC_SBIconImageInfo got = {0};
+    cache = r_msg2_main(mgr, "iconImageCache", 0, 0, 0, 0);
+    if (!r_last_main_ok() || !r_responds(cache, "iconImageInfo") ||
+        !rc_read_icon_info(cache, &got) || !rc_info_equal(&got, want)) {
+        printf("[LAYOUT26] icon cache: still %.1f pt (NOT verified)\n", got.width);
+        return false;
+    }
+    r_msg2_main(root, "setIconImageCache:", cache, 0, 0, 0);
+    bool ok = r_last_main_ok();
+    printf("[LAYOUT26] icon cache: %.1f -> %.1f pt%s\n", have.width, got.width,
+           ok ? "" : " (root folder not updated)");
+    return true;
+}
+
 // Returns false with *unavailable = true when nothing was changed and the
 // caller should use the per-page fallback.
 static bool ds_layout26_apply_shared(uint64_t ctrl, uint64_t mgr,
@@ -1063,6 +1115,11 @@ static bool ds_layout26_apply_shared(uint64_t ctrl, uint64_t mgr,
         ok = set && ok;
     }
 
+    // Before the rebuild, so the new icon views get the new cache.
+    RC_SBIconImageInfo homeInfo = {0};
+    bool preload = rc_read_icon_info(t[0].cfg, &homeInfo) &&
+                   ds_layout26_renew_icon_cache(mgr, &homeInfo);
+
     // Icon views keep the size they were built with. Let each page build new
     // ones; resizing the old ones in place left blank dock icons on iOS 26.
     for (int i = 0; i < nlv; i++) {
@@ -1072,6 +1129,11 @@ static bool ds_layout26_apply_shared(uint64_t ctrl, uint64_t mgr,
         r_msg2_main(lvs[i], "layoutIconsNow", 0, 0, 0, 0);
         ok = r_last_main_ok() && ok;
         rc_report_progress(i + 1, nlv, i + 1, nlv);
+    }
+    if (preload) {
+        // Runs in the background, nearest pages first, as after a respring.
+        r_msg2_main(mgr, "_precacheDataForRootIcons", 0, 0, 0, 0);
+        printf("[LAYOUT26] icon preload %s\n", r_last_main_ok() ? "started" : "not confirmed");
     }
     printf("[LAYOUT26] shared layout applied, %d list view(s) rebuilt ok=%d\n", nlv, ok);
     return ok;
