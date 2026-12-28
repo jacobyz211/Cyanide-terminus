@@ -24,12 +24,14 @@ table and Cyanide's admission list. The unsigned IPA is built by the
 workflow on a `macos-26-intel` runner (the arm64 macOS runner labels stay queued
 on this account). Download the artifact from the latest green run on `main`,
 sideload it with Feather/Sideloadly/AltStore, and make sure the installed app
-reports **2.0.23**. The unsupported screen now prints the detected machine,
+reports **2.0.24**. The unsupported screen now prints the detected machine,
 build, offset-table and profile admission so a stale IPA or a different
 device/build is immediately visible. This UI port is still experimental; the
 underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
+
+**2.0.24:** Puts the Duo general session back on SpringBoard's non-main thread, like 2.0.10. Targeting the main thread made the session stall during setup and made every tweak hang, including iPadOS Dock. Also undoes the 2.0.23 direct-invoke main-thread workaround, which only applied when the session targeted the main thread.
 
 **2.0.23:** Fixes Gravity Lite hanging after the Duo SpringBoard session opens. Main-thread calls now run directly on SpringBoard main thread when the Duo session already executes there.
 

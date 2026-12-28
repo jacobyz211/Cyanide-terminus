@@ -55,16 +55,6 @@ static uint64_t gMainWaitUS = 0;
 // Sends a prepared invocation to SpringBoard's main thread and waits.
 static void r_invoke_on_main_wait(uint64_t inv, uint64_t performSel, uint64_t invokeSel)
 {
-    // The Duo general session already executes every remote call on
-    // SpringBoard's main thread (RCDuoGeneralThreadMain targets the main
-    // thread). Performing the selector on main again queued work behind the
-    // hijacked thread and made Gravity Lite's main-thread calls wait/timeout.
-    // Invoke directly in that case: -[NSInvocation invoke] runs on the target
-    // thread, which is SpringBoard's main thread.
-    if (remote_call_duo_session_active()) {
-        r_msg(inv, invokeSel, 0, 0, 0, 0);
-        return;
-    }
     uint64_t t0 = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
     r_msg(inv, performSel, invokeSel, 0, 1, 0);
     uint64_t t1 = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
@@ -984,24 +974,20 @@ static bool r_msg2_main_async_args(uint64_t obj, const char *selName,
         return false;
     }
 
-    bool duoMain = remote_call_duo_session_active();
-    if (duoMain) r_msg(inv, invokeSel, 0, 0, 0, 0);
-    else r_msg(inv, performSel, invokeSel, 0, 0, 0);
+    r_msg(inv, performSel, invokeSel, 0, 0, 0);
     bool ok = t_r_last_ok;
     t_r_async_maybe_ran = !ok;
     if (!ok) printf("[R_OBJC] async main-thread dispatch failed (completion unknown)\n");
     // performSelectorOnMainThread: retains the receiver until it has run.
     r_msg2(inv, "release", 0, 0, 0, 0);
 
-    if (!duoMain) {
-        // Fire-and-forget: the main thread may still be running this when we
-        // return, so the next remote interaction owes a settle. Record the debt
-        // for an UNKNOWN outcome too: a lost reply can mean the invocation is
-        // still queued on the main thread, and an unsettled dependent read or
-        // mutation would race it. A debt for a call that truly never ran only
-        // costs one settle delay — the safe side.
-        r_settle_owe();
-    }
+    // Fire-and-forget: the main thread may still be running this when we
+    // return, so the next remote interaction owes a settle. Record the debt
+    // for an UNKNOWN outcome too: a lost reply can mean the invocation is
+    // still queued on the main thread, and an unsettled dependent read or
+    // mutation would race it. A debt for a call that truly never ran only
+    // costs one settle delay — the safe side.
+    r_settle_owe();
     return ok;
 }
 

@@ -11787,8 +11787,12 @@ cleanup:
 static void *RCDuoGeneralThreadMain(void *argument) {
     (void)argument;
     NSError *error = nil;
-    /* Target SpringBoard's main thread (the proven one-shot path). */
-    BOOL ok = RCRunDuoRemoteCall(NO, NO, NO, YES, NO, nil, NULL,
+    /* Target SpringBoard's non-main thread again. The main-thread target
+     * made the general session stall while arming, and made every
+     * performSelectorOnMainThread:waitUntilDone: call deadlock because the
+     * main thread was already running the remote call. The 2.0.10 path used
+     * the non-main second thread and applied tweaks reliably. */
+    BOOL ok = RCRunDuoRemoteCall(NO, NO, NO, YES, YES, nil, NULL,
                                  gRCDuoGeneralLogger, &error);
 
     pthread_mutex_lock(&gRCDuoGeneral.mutex);
