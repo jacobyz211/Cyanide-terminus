@@ -4,8 +4,12 @@
 
 ## New in {{VERSION}}
 
-- Put the Duo general session back on SpringBoard's non-main thread, matching 2.0.10. The 2.0.20 change to target SpringBoard's main thread made the session stall while opening and made every tweak hang, including iPadOS Dock and Gravity Lite.
-- Undid the 2.0.23 main-thread direct-invoke workaround. It is not correct for the non-main session, where main-thread calls must still use performSelectorOnMainThread.
+- Fixed iPhone 17 (`iPhone18,3` / `24A446`) tweak hangs: restored the 2.0.9 single-map `zero_s10_template` carrier and direct `write_exact6_template` writes for that device. The 2.0.10 two-map `zero_h18` carrier turned every exact write into a transient-zero max pair, which broke the TRO helper (`queued TRO helper failed to return`) and blocked the SpringBoard session for every tweak, including iPad Dock and Gravity Lite.
+- Restored the Terminus persistence helper: leaving and reopening Cyanide keeps the kernel session and SpringBoard session instead of asking you to run the exploit again.
+- Ported the App Switcher Grid already-on guard from Cyanide Beta 3: applying it again after reopening Cyanide no longer saves the grid method as the original, and works with iPad Dock.
+- Added Gravity Lite iOS 27 snapshot robustness fixes from lara-f2 v1.0.31 (retry with screen updates, skip tiny helper views, direct-window overlay fallback).
+- Kept all tweaks enabled and the 1502-row iOS 27 device profile table (87 devices).
+- Kept the 2.0.24 Duo non-main SpringBoard thread restore.
 
 - Added the Cylinder-Reborn port from lara-f2 v1.0.30 under Lara → Cylinder: embedded Lua 5.5.1, 62 bundled effects, effect/formula selection, script viewer, validation, Lua page preview, and the SpringBoard hook probe/visibility hook. Live SpringBoard per-frame Lua animation is still not applied because Cyanide uses RemoteCall only; the app explains this in the SpringBoard screen. MIT credits are included.
 - Confirmed the Gravity Lite iOS 27 snapshot path: Cyanide already uses snapshots on iOS 27 instead of the live-icon hierarchy.

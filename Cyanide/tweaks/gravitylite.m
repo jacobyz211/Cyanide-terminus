@@ -422,6 +422,11 @@ static uint64_t gl_snapshot_for_view(uint64_t view,
     if (!r_is_objc_ptr(snapshot)) {
         snapshot = gl_safe_msg(view, "snapshotViewAfterScreenUpdates:", afterUpdates ? 1 : 0, 0, 0, 0);
     }
+    if (!r_is_objc_ptr(snapshot)) {
+        // iOS 27 can refuse a non-updating snapshot for a freshly laid out
+        // icon; retry once with afterScreenUpdates:YES (lara-f2 v1.0.31).
+        snapshot = gl_safe_msg(view, "snapshotViewAfterScreenUpdates:", 1, 0, 0, 0);
+    }
     if (!r_is_objc_ptr(snapshot)) return 0;
     gl_set_rect(snapshot, "setFrame:", frame);
     return snapshot;
@@ -461,13 +466,20 @@ static uint64_t gl_overlay_for_list_view(uint64_t listView, GL_CGRect *overlayFr
 static uint64_t gl_overlay_for_list_view_ios26_legacy(uint64_t listView, GL_CGRect *overlayFrameOut)
 {
     uint64_t window = gl_view_window(listView);
+    if (!r_is_objc_ptr(window)) {
+        // A UIWindow's -window can be nil depending on iOS version; use it as
+        // the overlay host directly (lara-f2 v1.0.31).
+        window = listView;
+    }
     if (!r_is_objc_ptr(window)) return 0;
 
     GL_CGRect listBounds;
     GL_CGRect overlayFrame;
     if (!gl_get_rect(listView, "bounds", &listBounds) || !gl_rect_valid(listBounds)) return 0;
-    if (!gl_convert_rect_to_view(listView, listBounds, window, &overlayFrame) ||
-        !gl_rect_valid(overlayFrame)) {
+    if (listView == window) {
+        overlayFrame = listBounds;
+    } else if (!gl_convert_rect_to_view(listView, listBounds, window, &overlayFrame) ||
+               !gl_rect_valid(overlayFrame)) {
         return 0;
     }
 
@@ -773,6 +785,11 @@ static bool gl_list_has_icon_views(uint64_t listView, uint64_t iconViewCls)
 static uint64_t gl_usable_icon_list_candidate(uint64_t candidate, uint64_t iconViewCls)
 {
     if (!r_is_objc_ptr(candidate)) return 0;
+    // Reject scroll indicators / tiny helper views that happen to expose one
+    // icon-view-like child (lara-f2 v1.0.31).
+    GL_CGRect b;
+    if (!gl_get_rect(candidate, "bounds", &b) || !gl_rect_valid(b) ||
+        b.w < 100.0 || b.h < 100.0) return 0;
     return gl_list_has_icon_views(candidate, iconViewCls) ? candidate : 0;
 }
 

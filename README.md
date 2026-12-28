@@ -24,12 +24,14 @@ table and Cyanide's admission list. The unsigned IPA is built by the
 workflow on a `macos-26-intel` runner (the arm64 macOS runner labels stay queued
 on this account). Download the artifact from the latest green run on `main`,
 sideload it with Feather/Sideloadly/AltStore, and make sure the installed app
-reports **2.0.24**. The unsupported screen now prints the detected machine,
+reports **2.0.25**. The unsupported screen now prints the detected machine,
 build, offset-table and profile admission so a stale IPA or a different
 device/build is immediately visible. This UI port is still experimental; the
 underlying 24A446 primitive and RemoteCall were validated upstream on a
 physical iPhone 15 Pro, while Cyanide's tweak layer has not yet been validated
 end to end on this exact device.
+
+**2.0.25:** Restores the 2.0.9 iPhone 17 (`iPhone18,3` / `24A446`) carrier: `zero_s10_template` with direct `write_exact6_template` writes. The 2.0.10 two-map `zero_h18` carrier made every exact write a transient-zero max pair, which left the TRO helper stuck (`queued TRO helper failed to return`) and blocked SpringBoard tweaks. Restores the Terminus persistence helper so closing and reopening Cyanide keeps the kernel session instead of asking for a new run. Ports the App Switcher Grid already-on guard from Cyanide Beta 3 (iPad Dock / reapply after reopen). Adds Gravity Lite snapshot retries and small-view filtering from lara-f2 v1.0.31. Keeps all tweaks enabled.
 
 **2.0.24:** Puts the Duo general session back on SpringBoard's non-main thread, like 2.0.10. Targeting the main thread made the session stall during setup and made every tweak hang, including iPadOS Dock. Also undoes the 2.0.23 direct-invoke main-thread workaround, which only applied when the session targeted the main thread.
 
